@@ -33,7 +33,7 @@ The integration reuses internal classes from Home Assistant's `alexa` integratio
 
 ## Tests
 
-`pip install pytest-homeassistant-custom-component home-assistant-frontend && pytest`
+`tests/setup.sh && pytest` (Python 3.14)
 
 ## License
 
