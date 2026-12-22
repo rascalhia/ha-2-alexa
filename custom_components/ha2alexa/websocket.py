@@ -7,7 +7,11 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
-from homeassistant.components.alexa.entities import DisplayCategory, async_get_entities
+from homeassistant.components.alexa.entities import (
+    AlexaEntity,
+    DisplayCategory,
+    async_get_entities,
+)
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import (
@@ -42,6 +46,22 @@ def _loaded_entry(hass: HomeAssistant, connection, msg):
         connection.send_error(msg["id"], "not_loaded", "HA2Alexa is not loaded")
         return None
     return entries[0]
+
+
+@callback
+def _has_invalid_range(entity: AlexaEntity) -> bool:
+    """Return if Alexa would refuse the entity, such as a number with step 0."""
+    for interface in entity.interfaces():
+        if interface.name() != "Alexa.RangeController":
+            continue
+        interface.capability_resources()  # core only fills the range in after this
+        if limits := (interface.configuration() or {}).get("supportedRange"):
+            if (
+                limits["precision"] <= 0
+                or limits["minimumValue"] >= limits["maximumValue"]
+            ):
+                return True
+    return False
 
 
 @callback
@@ -82,15 +102,22 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
         }
 
     rows = {}
+    unsupported = set()
     for entity in async_get_entities(hass, config):
+        if _has_invalid_range(entity):
+            unsupported.add(entity.entity_id)
+            if not config.should_expose(entity.entity_id):
+                continue  # not worth offering, Alexa never accepts it
         entity.entity_conf = {}  # what Alexa would use with nothing customized
         rows[entity.entity_id] = _row(entity.entity_id) | {
             "available": True,
             "default_name": entity.friendly_name(),
             "default_category": (entity.default_display_categories() or ["OTHER"])[0],
         }
+        if entity.entity_id in unsupported:
+            rows[entity.entity_id]["refused"] = True
     for entity_id in saved:
-        if entity_id not in rows:
+        if entity_id not in rows and entity_id not in unsupported:
             rows[entity_id] = _row(entity_id) | {
                 "available": False,
                 "default_name": entity_id,

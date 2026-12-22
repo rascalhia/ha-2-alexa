@@ -14,7 +14,7 @@ For people who have (or will create) their [own skill with AWS Lambda](https://w
 
 ## Starting from scratch
 
-You need your own Smart Home skill and Lambda first: follow the [official guide](https://www.home-assistant.io/integrations/alexa.smart_home/), skipping its `configuration.yaml` part. Then, in this order:
+You need your own Smart Home skill and Lambda first: the [setup guide](docs/setup.md) covers both, and the [Lambda code](lambda/lambda_function.py) is in this repository. If you already have them, in this order:
 
 1. In the [Alexa developer console](https://developer.amazon.com/alexa/console/ask), open your skill, go to **Build → Permissions** and turn on **Send Alexa Events**. The client ID (`amzn1.application-oa2-client.…`) and secret appear under **Alexa Skill Messaging**. They are not the account linking values.
 2. Add the HA2Alexa integration and paste both.
@@ -44,8 +44,9 @@ The integration reuses internal classes from Home Assistant's `alexa` integratio
 
 ## Troubleshooting
 
-- **"Alexa has not authorized automatic updates yet"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): disable and enable the skill in the Alexa app, then tap **Resend all**.
+- **"Alexa has not authorized automatic updates yet"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): disable and enable the skill in the Alexa app, then tap **Resend all**. If it comes back, your Lambda is probably not forwarding `AcceptGrant`: see the [setup guide](docs/setup.md#if-something-fails).
 - **"Error calling LWA to get auth token"** in the log: usually a wrong client ID or secret. Copy both again, fix them under **Reconfigure** and enable the skill again. "Timeout calling LWA" is a network problem instead.
+- **"Alexa refused…"**: the panel marks the device and the log shows what was sent about it. The others are not affected. Entities that Alexa never accepts, such as a number with step 0, are left out of the list.
 - **Panel stays on standby**: `alexa: smart_home:` is still in the YAML, or Home Assistant was not restarted.
 
 ## Tests
