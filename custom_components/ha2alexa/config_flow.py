@@ -25,6 +25,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CLIENT_ID_PREFIX,
     CONF_ENTITIES,
     CONF_EXPOSE,
     DEFAULT_ENDPOINT,
@@ -40,6 +41,14 @@ def _clean(value: str | None) -> str | None:
     return (value or "").strip() or None
 
 
+def _credential_errors(client_id: str | None, secret: str | None) -> dict[str, str]:
+    if client_id and not client_id.startswith(CLIENT_ID_PREFIX):
+        return {CONF_CLIENT_ID: "invalid_client_id"}
+    if bool(client_id) != bool(secret):
+        return {"base": "incomplete_credentials"}
+    return {}
+
+
 class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the config flow."""
 
@@ -48,6 +57,7 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Initialize."""
         self._yaml: dict[str, Any] | None = None
+        self._entities: dict[str, dict[str, Any]] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -80,6 +90,14 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
                 description_placeholders={
                     "count": str(sum(e[CONF_EXPOSE] for e in entities.values()))
                 },
+            )
+        if errors := _credential_errors(
+            self._yaml.get(CONF_CLIENT_ID), self._yaml.get(CONF_CLIENT_SECRET)
+        ):
+            # Keep the devices and only ask for the credentials again
+            self._entities = entities
+            return self._form(
+                "manual", {k: v for k, v in self._yaml.items() if "client" not in k}, errors
             )
         return self.async_create_entry(
             title="Alexa",
@@ -149,7 +167,8 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             client_id = _clean(user_input.get(CONF_CLIENT_ID))
             secret = _clean(user_input.get(CONF_CLIENT_SECRET))
-            if bool(client_id) == bool(secret):
+            errors = _credential_errors(client_id, secret)
+            if not errors:
                 return self.async_create_entry(
                     title="Alexa",
                     data={
@@ -158,9 +177,8 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_ENDPOINT: REGIONS[user_input[CONF_ENDPOINT]],
                         CONF_LOCALE: user_input[CONF_LOCALE],
                     },
-                    options={CONF_ENTITIES: {}},
+                    options={CONF_ENTITIES: self._entities},
                 )
-            errors["base"] = "incomplete_credentials"
             current = user_input | {CONF_ENDPOINT: REGIONS[user_input[CONF_ENDPOINT]]}
         return self._form("manual", current, errors)
 
@@ -176,7 +194,8 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
             secret = _clean(user_input.get(CONF_CLIENT_SECRET))
             if client_id and not secret:
                 secret = entry.data.get(CONF_CLIENT_SECRET)
-            if bool(client_id) == bool(secret):
+            errors = _credential_errors(client_id, secret)
+            if not errors:
                 return self.async_update_reload_and_abort(
                     entry,
                     data={
@@ -186,6 +205,5 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_LOCALE: user_input[CONF_LOCALE],
                     },
                 )
-            errors["base"] = "incomplete_credentials"
             current = user_input | {CONF_ENDPOINT: REGIONS[user_input[CONF_ENDPOINT]]}
         return self._form("reconfigure", current, errors)

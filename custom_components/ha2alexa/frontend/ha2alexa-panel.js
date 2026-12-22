@@ -5,14 +5,18 @@ const TEXT = {
     domains: "Todos os domínios", name: "Nome na Alexa", type: "Tipo", auto: "auto",
     standby: "Em espera: o YAML ainda responde à Alexa. Confira a lista, remova a seção smart_home: do YAML e reinicie o Home Assistant.",
     nosync: "Avisos automáticos inativos. Depois de salvar, diga “Alexa, descobrir dispositivos”.",
+    relink: "A Alexa ainda não autorizou os avisos automáticos. No app da Alexa, desative e ative a skill, entrando com o login do Home Assistant. Depois toque em Reenviar tudo. Isso pode esvaziar grupos e rotinas.",
     save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
     leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
     missing: "Indisponível no Home Assistant agora", duplicate: "Nome repetido: a Alexa pode se confundir",
     exposeShown: (n) => `Expor os ${n} listados`, more: (n) => `Mostrar mais (${n})`,
     resend: "Reenviar tudo", emptyExposed: "Nada exposto ainda. Abra “Todos” para escolher.", empty: "Nenhum resultado.",
-    s_ok: "Salvo e enviado à Alexa.", s_not_needed: "Salvo.", s_standby: "Salvo. Passa a valer quando o YAML sair.",
+    s_ok: "Salvo e enviado. Aparece no app da Alexa em instantes, sem pedir busca.", s_not_needed: "Salvo.", s_standby: "Salvo. Passa a valer quando o YAML sair.",
     s_unavailable: "Salvo. Diga “Alexa, descobrir dispositivos”.",
     s_failed: "Salvo aqui, mas a Alexa não aceitou o envio. Veja o log.", error: "Erro: ",
+    s_needs_relink: "Salvo aqui, mas falta a Alexa autorizar o envio. Veja o aviso no topo.",
+    notSent: (n) => `${n} não ${n === 1 ? "foi enviada" : "foram enviadas"}: indisponível no Home Assistant. Quando voltar, use Reenviar tudo.`,
+    r_not_needed: "Nada para enviar.", r_needs_relink: "Falta a Alexa autorizar o envio. Veja o aviso no topo.",
     r_ok: "Tudo reenviado à Alexa.", r_failed: "A Alexa não aceitou o envio. Veja o log.",
     menu: "Menu", expose: "Expor",
   },
@@ -21,14 +25,18 @@ const TEXT = {
     domains: "All domains", name: "Name in Alexa", type: "Type", auto: "auto",
     standby: "On standby: YAML still answers Alexa. Check the list, remove the smart_home: section from YAML and restart Home Assistant.",
     nosync: "Automatic updates are off. After saving, say “Alexa, discover devices”.",
+    relink: "Alexa has not authorized automatic updates yet. In the Alexa app, disable and enable the skill, signing in to Home Assistant. Then tap Resend all. This can empty groups and routines.",
     save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
     leaving: (n) => `${n} will leave Alexa, including groups and routines`,
     missing: "Not available in Home Assistant right now", duplicate: "Repeated name: Alexa may get confused",
     exposeShown: (n) => `Expose the ${n} listed`, more: (n) => `Show more (${n})`,
     resend: "Resend all", emptyExposed: "Nothing exposed yet. Open “All” to choose.", empty: "No results.",
-    s_ok: "Saved and sent to Alexa.", s_not_needed: "Saved.", s_standby: "Saved. Takes effect once YAML is removed.",
+    s_ok: "Saved and sent. It shows up in the Alexa app shortly, no discovery needed.", s_not_needed: "Saved.", s_standby: "Saved. Takes effect once YAML is removed.",
     s_unavailable: "Saved. Say “Alexa, discover devices”.",
     s_failed: "Saved here, but Alexa refused the update. Check the log.", error: "Error: ",
+    s_needs_relink: "Saved here, but Alexa has not authorized updates yet. See the notice at the top.",
+    notSent: (n) => `${n} not sent: unavailable in Home Assistant. Use Resend all once back.`,
+    r_not_needed: "Nothing to send.", r_needs_relink: "Alexa has not authorized updates yet. See the notice at the top.",
     r_ok: "Everything was sent to Alexa again.", r_failed: "Alexa refused the update. Check the log.",
     menu: "Menu", expose: "Expose",
   },
@@ -169,10 +177,10 @@ class HA2AlexaPanel extends HTMLElement {
     } catch (err) {
       return this._toast(this.t.error + (err.message || err));
     }
-    const { standby, can_sync, entities, categories } = this._data;
+    const { standby, can_sync, needs_relink, entities, categories } = this._data;
     this._byId = new Map(entities.map((e) => [e.entity_id, e]));
-    this.$note.hidden = !standby && can_sync;
-    this.$note.textContent = standby ? this.t.standby : this.t.nosync;
+    this.$note.hidden = !standby && can_sync && !needs_relink;
+    this.$note.textContent = standby ? this.t.standby : needs_relink ? this.t.relink : this.t.nosync;
     this.$resend.hidden = standby || !can_sync;
     this._types = categories.map((c) => [c, this._typeLabel(c)]).sort((a, b) => a[1].localeCompare(b[1]));
     const domains = [...new Set(entities.map((e) => e.entity_id.split(".")[0]))].sort();
@@ -302,11 +310,11 @@ class HA2AlexaPanel extends HTMLElement {
     this.$save.textContent = this.t.saving;
     const sent = new Map(this._draft);
     try {
-      const { sync } = await this._hass.callWS({ type: "ha2alexa/update", changes: Object.fromEntries(sent) });
+      const { sync, missing } = await this._hass.callWS({ type: "ha2alexa/update", changes: Object.fromEntries(sent) });
       // Keep anything edited while the save was running
       for (const [id, v] of sent) if (this._draft.get(id) === v) this._draft.delete(id);
       await this._load();
-      if (!this._draft.size) this._toast(this.t["s_" + sync]);
+      if (!this._draft.size) this._toast(this._result("s_", sync, missing));
     } catch (err) {
       this.$msg.replaceChildren(this.t.error + (err.message || err));
     } finally {
@@ -315,11 +323,18 @@ class HA2AlexaPanel extends HTMLElement {
     }
   }
 
+  /* Nothing was sent for missing entities, so never answer with a plain "sent". */
+  _result(prefix, sync, missing) {
+    const text = this.t[prefix + sync] || this.t.r_failed;
+    return missing.length && sync !== "standby" ? `${text} ${this.t.notSent(missing.length)}` : text;
+  }
+
   async _resend() {
     this.$resend.disabled = true;
     try {
-      const { sync } = await this._hass.callWS({ type: "ha2alexa/sync" });
-      this._toast(sync === "ok" ? this.t.r_ok : this.t.r_failed);
+      const { sync, missing } = await this._hass.callWS({ type: "ha2alexa/sync" });
+      await this._load();
+      this._toast(this._result("r_", sync, missing));
     } catch (err) {
       this._toast(this.t.error + (err.message || err));
     } finally {
@@ -333,7 +348,7 @@ class HA2AlexaPanel extends HTMLElement {
     this.$save.hidden = this.$discard.hidden = true;
     this.$bar.hidden = false;
     clearTimeout(this._timer);
-    this._timer = setTimeout(() => { this._toasting = false; this.$bar.hidden = !this._draft.size; }, 5000);
+    this._timer = setTimeout(() => { this._toasting = false; this.$bar.hidden = !this._draft.size; }, 8000);
   }
 }
 if (!customElements.get("ha2alexa-panel")) customElements.define("ha2alexa-panel", HA2AlexaPanel);

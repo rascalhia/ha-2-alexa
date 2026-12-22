@@ -15,27 +15,34 @@
       },
       "manual": {
         "title": "Alexa Smart Home",
-        "description": "O client ID e o secret ficam na página Permissions da sua skill (Alexa Skill Messaging). São opcionais: sem eles o controle por voz funciona, mas a Alexa não é avisada de dispositivos novos nem de mudanças de estado.",
+        "description": "As credenciais são opcionais. Sem elas o controle por voz funciona, mas a Alexa não é avisada de dispositivos novos nem de mudanças de estado.\n\nPara obtê-las, abra sua skill no console de desenvolvedor da Alexa, vá em **Build → Permissions**, ligue **Send Alexa Events** e copie os valores que aparecem em **Alexa Skill Messaging**. Não são os valores da vinculação de conta.\n\nDepois, desative e ative a skill no app da Alexa: é nessa hora que a Alexa autoriza os avisos.",
         "data": {
           "locale": "Idioma da Alexa",
           "endpoint": "Região da Alexa",
           "client_id": "Client ID",
           "client_secret": "Client secret"
+        },
+        "data_description": {
+          "client_id": "Começa com amzn1.application-oa2-client."
         }
       },
       "reconfigure": {
         "title": "Alexa Smart Home",
-        "description": "Deixe o secret em branco para manter o atual.",
+        "description": "Deixe o secret em branco para manter o atual. Se trocar as credenciais, desative e ative a skill no app da Alexa depois.",
         "data": {
           "locale": "Idioma da Alexa",
           "endpoint": "Região da Alexa",
           "client_id": "Client ID",
           "client_secret": "Client secret"
+        },
+        "data_description": {
+          "client_id": "Começa com amzn1.application-oa2-client."
         }
       }
     },
     "error": {
-      "incomplete_credentials": "Preencha o client ID e o client secret, ou nenhum dos dois."
+      "incomplete_credentials": "Preencha o client ID e o client secret, ou nenhum dos dois.",
+      "invalid_client_id": "Este não é o client ID do Alexa Skill Messaging. O certo começa com amzn1. e fica na página Permissions da sua skill. Um endereço web é o da vinculação de conta."
     },
     "abort": {
       "reconfigure_successful": "Configurações salvas.",

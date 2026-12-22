@@ -26,8 +26,6 @@ CATEGORIES = sorted(
 )
 
 SYNC_STANDBY = "standby"
-SYNC_NOT_NEEDED = "not_needed"
-
 
 @callback
 def async_setup(hass: HomeAssistant) -> None:
@@ -103,6 +101,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
         {
             "standby": _standby(hass),
             "can_sync": config.can_sync,
+            "needs_relink": config.needs_relink,
             "has_credentials": config.supports_auth,
             "categories": CATEGORIES,
             "entities": sorted(
@@ -156,11 +155,10 @@ async def ws_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
 
     if _standby(hass):
         sync = SYNC_STANDBY
-    elif not upsert and not remove:
-        sync = SYNC_NOT_NEEDED
     else:
         sync = await entry.runtime_data.async_sync(upsert, remove)
-    connection.send_result(msg["id"], {"sync": sync})
+    missing = entry.runtime_data.async_missing(upsert)
+    connection.send_result(msg["id"], {"sync": sync, "missing": missing})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha2alexa/sync"})
@@ -170,9 +168,9 @@ async def ws_sync(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Send every exposed device to Alexa again."""
     if (entry := _loaded_entry(hass, connection, msg)) is None:
         return
-    if _standby(hass):
-        sync = SYNC_STANDBY
-    else:
-        config = entry.runtime_data
-        sync = await config.async_sync(config.exposed_entity_ids, [])
-    connection.send_result(msg["id"], {"sync": sync})
+    config = entry.runtime_data
+    exposed = config.exposed_entity_ids
+    sync = SYNC_STANDBY if _standby(hass) else await config.async_sync(exposed, [])
+    connection.send_result(
+        msg["id"], {"sync": sync, "missing": config.async_missing(exposed)}
+    )
