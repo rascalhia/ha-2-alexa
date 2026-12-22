@@ -75,9 +75,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: HA2AlexaConfigEntry) -> 
         if not hass.data.get(DATA_VIEW_REGISTERED):
             hass.http.register_view(ManagedSmartHomeView())
             hass.data[DATA_VIEW_REGISTERED] = True
-        if alexa_config.should_report_state:
+        if alexa_config.can_sync:
             try:
-                await alexa_config.async_enable_proactive_mode()
+                if alexa_config.should_report_state:
+                    await alexa_config.async_enable_proactive_mode()
+                else:
+                    await alexa_config.async_recover()
             except Exception:  # noqa: BLE001 - voice control works without it
                 _LOGGER.exception("Could not enable state reporting to Alexa")
 

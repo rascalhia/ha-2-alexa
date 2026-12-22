@@ -1,9 +1,10 @@
 """Tests against real Home Assistant, with Amazon's servers mocked."""
 
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant.components import alexa
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
@@ -297,3 +298,49 @@ async def test_missing_entity_is_reported(hass, hass_ws_client, hass_storage, ai
     assert not aioclient_mock.mock_calls
     r = await send(ws, type="ha2alexa/update", changes={"switch.sumiu": {"name": "Y"}, "switch.bomba": {"expose": True}})
     assert r == {"sync": "ok", "missing": ["switch.sumiu"]}
+
+
+async def test_reports_recover_after_network_failure(hass, hass_ws_client, hass_storage, aioclient_mock):
+    """Core pauses reports on a failed renewal and never resumes them by itself."""
+    authorized(hass_storage)
+    hass_storage["alexa_auth"]["data"]["expire_time"] = "2020-01-01T00:00:00+00:00"
+    bad = {"payload": BAD_TOKEN["payload"] | {"description": "x"}}
+    aioclient_mock.post(LWA, exc=TimeoutError)
+    aioclient_mock.post(EVENTS, status=401, json=bad)
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    hass.states.async_set("switch.luz_sala", "on")
+    await hass.async_block_till_done()
+    assert not entry.runtime_data.is_reporting_states
+    r = await send(ws, type="ha2alexa/list")
+    assert (r["can_sync"], r["needs_relink"]) == (True, False)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(LWA, json={"access_token": "new", "refresh_token": "r", "expires_in": 3600})
+    aioclient_mock.post(EVENTS, status=202)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=301))
+    await hass.async_block_till_done()
+    assert entry.runtime_data.is_reporting_states
+
+
+async def test_paused_reports_resume_on_restart(hass, hass_storage):
+    authorized(hass_storage)
+    hass_storage["alexa"]["data"]["authorized"] = False
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    assert entry.runtime_data.is_reporting_states
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_saving_resumes_reports(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=202)
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    await entry.runtime_data.set_authorized(False)
+    ws = await hass_ws_client(hass)
+    r = await send(ws, type="ha2alexa/update", changes={"switch.bomba": {"expose": True}})
+    assert r["sync"] == "ok"
+    assert entry.runtime_data.is_reporting_states
+    assert await hass.config_entries.async_unload(entry.entry_id)
