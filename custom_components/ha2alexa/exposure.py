@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from http import HTTPStatus
 import logging
 from typing import Any
@@ -27,15 +28,17 @@ from homeassistant.const import (
     CONF_DESCRIPTION,
     CONF_NAME,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entityfilter import FILTER_SCHEMA
+from homeassistant.helpers.event import async_call_later
 
 from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE
 
 _LOGGER = logging.getLogger(__name__)
 
 SYNC_CHUNK = 50
+RECOVER_INTERVAL = 300
 
 SYNC_OK = "ok"
 SYNC_FAILED = "failed"
@@ -63,7 +66,8 @@ class ManagedAlexaConfig(AlexaConfig):
         )
         self._entities: dict[str, dict[str, Any]] = {}
         self._entity_config: dict[str, dict[str, Any]] = {}
-        self.needs_relink = False
+        self._rejected = False
+        self._cancel_recover: CALLBACK_TYPE | None = None
         self.async_load_entities(entry)
 
     @callback
@@ -99,13 +103,67 @@ class ManagedAlexaConfig(AlexaConfig):
     @property
     def can_sync(self) -> bool:
         """Return if Alexa can be told about changes proactively."""
-        return bool(self.should_report_state and self.endpoint)
+        return bool(self.supports_auth and self.endpoint)
+
+    @property
+    def _has_authorization(self) -> bool:
+        """Return if Alexa ever gave this skill a renewable authorization."""
+        prefs = getattr(self._auth, "_prefs", None) or {}
+        return bool(prefs.get(STORAGE_REFRESH_TOKEN))
+
+    @property
+    def needs_relink(self) -> bool:
+        """Return if only linking the skill again can enable updates."""
+        return self.can_sync and (self._rejected or not self._has_authorization)
+
+    async def async_initialize(self) -> None:
+        """Load the stored state, including Alexa's authorization."""
+        await super().async_initialize()
+        if self._auth:
+            await self._auth.async_load_preferences()
+
+    @callback
+    def async_deinitialize(self) -> None:
+        """Stop the pending retry."""
+        self._async_cancel_recover()
+        super().async_deinitialize()
+
+    async def set_authorized(self, authorized: bool) -> None:
+        """Pause or resume state reports.
+
+        Core pauses them on any token problem, a short network failure included,
+        and only resumes when Alexa happens to send a request. As long as the
+        authorization is still there, try to resume without waiting for that.
+        """
+        await super().set_authorized(authorized)
+        if authorized:
+            self._async_cancel_recover()
+        elif self._has_authorization and not self._cancel_recover:
+            _LOGGER.info("State reports to Alexa are paused, trying again shortly")
+            self._cancel_recover = async_call_later(
+                self.hass, RECOVER_INTERVAL, self._async_recover_later
+            )
+
+    async def _async_recover_later(self, _: datetime) -> None:
+        self._cancel_recover = None
+        await self.async_recover()
+
+    async def async_recover(self) -> None:
+        """Resume state reports if Alexa still accepts the authorization."""
+        if self._has_authorization:
+            await self.set_authorized(bool(await self.async_get_access_token()))
+
+    @callback
+    def _async_cancel_recover(self) -> None:
+        if self._cancel_recover:
+            self._cancel_recover()
+            self._cancel_recover = None
 
     async def async_accept_grant(self, code: str) -> str | None:
         """Accept the authorization Alexa sends when the skill is linked."""
         token = await super().async_accept_grant(code)
         if token:
-            self.needs_relink = False
+            self._rejected = False
         return token
 
     @callback
@@ -122,8 +180,12 @@ class ManagedAlexaConfig(AlexaConfig):
         if not self.can_sync:
             return SYNC_UNAVAILABLE
         result = await self._async_send(upsert, remove)
-        if result in (SYNC_OK, SYNC_NEEDS_RELINK):
-            self.needs_relink = result == SYNC_NEEDS_RELINK
+        if result == SYNC_OK:
+            self._rejected = False
+            if not self.authorized:
+                await self.set_authorized(True)
+        elif result == SYNC_NEEDS_RELINK:
+            self._rejected = True
         return result
 
     async def _async_send(self, upsert: list[str], remove: list[str]) -> str:
@@ -165,8 +227,7 @@ class ManagedAlexaConfig(AlexaConfig):
         Linking again can empty the user's Alexa groups, so it is only suggested
         when Alexa never authorized this skill, not on a network error.
         """
-        prefs = getattr(self._auth, "_prefs", None) or {}
-        if prefs.get(STORAGE_REFRESH_TOKEN):
+        if self._has_authorization:
             return SYNC_FAILED  # core already logged the reason
         _LOGGER.warning(
             "Alexa has not authorized updates yet: disable and enable the skill in "

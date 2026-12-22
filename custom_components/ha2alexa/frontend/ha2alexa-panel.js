@@ -2,14 +2,14 @@
 const TEXT = {
   pt: {
     title: "Alexa", search: "Buscar por nome, cômodo ou entidade", exposed: "Expostos", all: "Todos",
-    domains: "Todos os domínios", name: "Nome na Alexa", type: "Tipo", auto: "auto",
+    domains: "Todos os tipos", others: "Outros", name: "Nome na Alexa", type: "Tipo", auto: "auto",
     standby: "Em espera: o YAML ainda responde à Alexa. Confira a lista, remova a seção smart_home: do YAML e reinicie o Home Assistant.",
     nosync: "Avisos automáticos inativos. Depois de salvar, diga “Alexa, descobrir dispositivos”.",
     relink: "A Alexa ainda não autorizou os avisos automáticos. No app da Alexa, desative e ative a skill, entrando com o login do Home Assistant. Depois toque em Reenviar tudo. Isso pode esvaziar grupos e rotinas.",
     save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
     leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
     missing: "Indisponível no Home Assistant agora", duplicate: "Nome repetido: a Alexa pode se confundir",
-    exposeShown: (n) => `Expor os ${n} listados`, more: (n) => `Mostrar mais (${n})`,
+    exposeShown: (n) => `Expor ${n} desta lista`, more: (n) => `Mostrar mais (${n})`,
     resend: "Reenviar tudo", emptyExposed: "Nada exposto ainda. Abra “Todos” para escolher.", empty: "Nenhum resultado.",
     s_ok: "Salvo e enviado. Aparece no app da Alexa em instantes, sem pedir busca.", s_not_needed: "Salvo.", s_standby: "Salvo. Passa a valer quando o YAML sair.",
     s_unavailable: "Salvo. Diga “Alexa, descobrir dispositivos”.",
@@ -22,14 +22,14 @@ const TEXT = {
   },
   en: {
     title: "Alexa", search: "Search by name, area or entity", exposed: "Exposed", all: "All",
-    domains: "All domains", name: "Name in Alexa", type: "Type", auto: "auto",
+    domains: "All types", others: "Others", name: "Name in Alexa", type: "Type", auto: "auto",
     standby: "On standby: YAML still answers Alexa. Check the list, remove the smart_home: section from YAML and restart Home Assistant.",
     nosync: "Automatic updates are off. After saving, say “Alexa, discover devices”.",
     relink: "Alexa has not authorized automatic updates yet. In the Alexa app, disable and enable the skill, signing in to Home Assistant. Then tap Resend all. This can empty groups and routines.",
     save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
     leaving: (n) => `${n} will leave Alexa, including groups and routines`,
     missing: "Not available in Home Assistant right now", duplicate: "Repeated name: Alexa may get confused",
-    exposeShown: (n) => `Expose the ${n} listed`, more: (n) => `Show more (${n})`,
+    exposeShown: (n) => `Expose ${n} from this list`, more: (n) => `Show more (${n})`,
     resend: "Resend all", emptyExposed: "Nothing exposed yet. Open “All” to choose.", empty: "No results.",
     s_ok: "Saved and sent. It shows up in the Alexa app shortly, no discovery needed.", s_not_needed: "Saved.", s_standby: "Saved. Takes effect once YAML is removed.",
     s_unavailable: "Saved. Say “Alexa, discover devices”.",
@@ -57,6 +57,22 @@ const TYPES_PT = {
   THERMOSTAT: "Termostato", TV: "TV", VACUUM_CLEANER: "Aspirador", WATER_HEATER: "Aquecedor de água",
   WEARABLE: "Vestível",
 };
+/* [pt, en] per domain. COMMON is what people usually control by voice, in order. */
+const DOMAINS = {
+  switch: ["Interruptores", "Switches"], light: ["Luzes", "Lights"], climate: ["Ar-condicionado e clima", "Climate"],
+  fan: ["Ventiladores", "Fans"], cover: ["Persianas e portões", "Covers"], media_player: ["TVs e som", "Media players"],
+  lock: ["Fechaduras", "Locks"], vacuum: ["Aspiradores", "Vacuums"], scene: ["Cenas", "Scenes"], script: ["Scripts", "Scripts"],
+  input_boolean: ["Modos (input_boolean)", "Toggles (input_boolean)"],
+  alarm_control_panel: ["Alarmes", "Alarms"], alert: ["Alertas", "Alerts"], automation: ["Automações", "Automations"],
+  binary_sensor: ["Sensores binários", "Binary sensors"], button: ["Botões", "Buttons"], camera: ["Câmeras", "Cameras"],
+  event: ["Eventos", "Events"], group: ["Grupos", "Groups"], humidifier: ["Umidificadores", "Humidifiers"],
+  image_processing: ["Processamento de imagem", "Image processing"], input_button: ["Botões virtuais", "Virtual buttons"],
+  input_number: ["Números virtuais", "Virtual numbers"], number: ["Números", "Numbers"], remote: ["Controles remotos", "Remotes"],
+  sensor: ["Sensores", "Sensors"], timer: ["Timers", "Timers"], valve: ["Válvulas", "Valves"],
+  water_heater: ["Aquecedores de água", "Water heaters"],
+};
+const COMMON = Object.keys(DOMAINS).slice(0, 11);
+const domainOf = (e) => e.entity_id.split(".")[0];
 const PAGE = 100;
 const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const el = (tag, props = {}, ...kids) => {
@@ -67,7 +83,8 @@ const el = (tag, props = {}, ...kids) => {
 
 const CSS = `
 :host{display:block;min-height:100vh;background:var(--primary-background-color);color:var(--primary-text-color);
-  font-family:var(--ha-font-family-body,Roboto,sans-serif);--b:var(--divider-color,#ccc)}
+  font-family:var(--ha-font-family-body,Roboto,sans-serif);--b:color-mix(in srgb,var(--primary-text-color) 24%,transparent);
+  --field:color-mix(in srgb,var(--primary-text-color) 6%,var(--card-background-color))}
 *{box-sizing:border-box} [hidden]{display:none!important}
 header{position:sticky;top:0;z-index:2;background:var(--app-header-background-color,var(--primary-color));
   color:var(--app-header-text-color,#fff);display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px}
@@ -81,9 +98,9 @@ main{max-width:960px;margin:0 auto;padding:12px 12px 120px}
 .note{border-left:4px solid var(--warning-color,#ffa600);background:var(--card-background-color);padding:10px 12px;
   border-radius:4px;margin-bottom:12px;line-height:1.4}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
-.tools input{flex:1 1 220px} .tools select{flex:0 1 180px}
+.tools input{flex:1 1 220px} .tools select{flex:1 1 220px}
 input[type=text],input[type=search],select{min-width:0;height:44px;padding:0 12px;border:1px solid var(--b);
-  border-radius:8px;background:var(--card-background-color);font-size:16px}
+  border-radius:8px;background:var(--field);font-size:16px}
 option{background:var(--card-background-color);color:var(--primary-text-color)}
 .tabs{display:flex;gap:4px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
 .tabs [aria-selected=true]{color:var(--primary-color);box-shadow:inset 0 -2px var(--primary-color);border-radius:0}
@@ -105,6 +122,7 @@ option{background:var(--card-background-color);color:var(--primary-text-color)}
   box-shadow:0 4px 16px rgba(0,0,0,.35);display:flex;align-items:center;gap:8px}
 .bar .msg{flex:1;line-height:1.3} .bar small{display:block;color:var(--error-color,#db4437)}
 .primary{background:var(--primary-color);color:var(--text-primary-color,#fff)}
+@media(max-width:520px){.edit{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:760px){.row.on{grid-template-columns:44px minmax(0,1fr) minmax(0,1.3fr)}.row.on .edit{grid-column:3}
   .row.on .warn{grid-column:3}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -183,11 +201,9 @@ class HA2AlexaPanel extends HTMLElement {
     this.$note.textContent = standby ? this.t.standby : needs_relink ? this.t.relink : this.t.nosync;
     this.$resend.hidden = standby || !can_sync;
     this._types = categories.map((c) => [c, this._typeLabel(c)]).sort((a, b) => a[1].localeCompare(b[1]));
-    const domains = [...new Set(entities.map((e) => e.entity_id.split(".")[0]))].sort();
-    this.$domain.replaceChildren(
-      el("option", { value: "", textContent: this.t.domains }),
-      ...domains.map((d) => el("option", { value: d, textContent: d, selected: d === this._domain })),
-    );
+    // The backend sorts by name; keep that, with the usual voice targets first
+    const rest = (e) => !COMMON.includes(domainOf(e));
+    entities.sort((a, b) => rest(a) - rest(b));
     if (!this._loaded && !entities.some((e) => e.expose)) this._tab = "all";
     this._loaded = true;
     this._render();
@@ -214,11 +230,35 @@ class HA2AlexaPanel extends HTMLElement {
     this._render();
   }
 
+  _inTab(e) {
+    // Something just switched off stays visible until saved, so it can be undone
+    if (this._tab === "exposed") return e.expose || this._value(e).expose;
+    return !e.auxiliary || e.expose || Boolean(this._query);
+  }
+
+  /* Only the types present in the open tab, common ones first, each with its count. */
+  _renderDomains() {
+    const counts = new Map(this._domain ? [[this._domain, 0]] : []);
+    for (const e of this._data.entities) {
+      if (this._inTab(e)) counts.set(domainOf(e), (counts.get(domainOf(e)) || 0) + 1);
+    }
+    const key = JSON.stringify([...counts]);
+    if (key === this._domainsKey) return;
+    this._domainsKey = key;
+    const label = (d) => DOMAINS[d]?.[this._pt ? 0 : 1] || d;
+    const option = (d) => el("option", { value: d, textContent: `${label(d)} (${counts.get(d)})` });
+    const others = [...counts.keys()].filter((d) => !COMMON.includes(d)).sort((a, b) => label(a).localeCompare(label(b)));
+    this.$domain.replaceChildren(
+      el("option", { value: "", textContent: this.t.domains }),
+      ...COMMON.filter((d) => counts.has(d)).map(option),
+      ...(others.length ? [el("optgroup", { label: this.t.others }, ...others.map(option))] : []),
+    );
+    this.$domain.value = this._domain;
+  }
+
   _shown() {
     return this._data.entities.filter((e) => {
-      // Something just switched off stays visible until saved, so it can be undone
-      if (this._tab === "exposed" && !e.expose && !this._value(e).expose) return false;
-      if (this._tab === "all" && e.auxiliary && !e.expose && !this._query) return false;
+      if (!this._inTab(e)) return false;
       if (this._domain && !e.entity_id.startsWith(this._domain + ".")) return false;
       return !this._query || plain([e.default_name, this._value(e).name, e.area || "", e.entity_id].join(" ")).includes(this._query);
     });
@@ -227,6 +267,7 @@ class HA2AlexaPanel extends HTMLElement {
   _render() {
     if (!this._data) return;
     const t = this.t;
+    this._renderDomains();
     const shown = this._shown();
     const exposed = this._data.entities.filter((e) => this._value(e).expose).length;
     for (const [key, tab] of Object.entries(this.$tabs)) {
