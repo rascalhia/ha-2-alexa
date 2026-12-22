@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 
 from homeassistant.components import alexa
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
@@ -344,3 +345,34 @@ async def test_saving_resumes_reports(hass, hass_ws_client, hass_storage, aiocli
     assert r["sync"] == "ok"
     assert entry.runtime_data.is_reporting_states
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_one_bad_device_does_not_block_the_others(hass, hass_ws_client, hass_storage, aioclient_mock):
+    """Alexa refuses a whole message over one device and does not say which."""
+    authorized(hass_storage)
+    accepted, bad = [], "switch#luz_sala"
+
+    async def gateway(method, url, data):
+        ids = [e["endpointId"] for e in data["event"]["payload"]["endpoints"]]
+        if bad in ids:
+            return AiohttpClientMockResponse(method, url, status=400, json={"payload": {"code": "INVALID_REQUEST_EXCEPTION"}})
+        accepted.extend(ids)
+        return AiohttpClientMockResponse(method, url, status=202)
+
+    aioclient_mock.post(EVENTS, side_effect=gateway)
+    ids = ["switch.luz_sacada", "switch.luz_sala", "switch.bomba", "switch.luz_corredor_aux", "input_boolean.away_mode"]
+    await start(hass, entry_with({i: {"expose": True} for i in ids}))
+    ws = await hass_ws_client(hass)
+
+    async def refused():
+        return [e["entity_id"] for e in (await send(ws, type="ha2alexa/list"))["entities"] if e["refused"]]
+
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "ok"
+    assert sorted(accepted) == sorted(i.replace(".", "#") for i in ids if i != "switch.luz_sala")
+    assert await refused() == ["switch.luz_sala"]
+    r = await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"name": "Outra"}})
+    assert r["sync"] == "refused"
+    bad = None
+    r = await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"name": "Boa"}})
+    assert r["sync"] == "ok"
+    assert await refused() == []

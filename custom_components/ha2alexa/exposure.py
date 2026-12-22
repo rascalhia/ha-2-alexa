@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from http import HTTPStatus
 import logging
@@ -32,6 +33,7 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entityfilter import FILTER_SCHEMA
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.json import json_dumps
 
 from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE
 
@@ -45,8 +47,10 @@ SYNC_FAILED = "failed"
 SYNC_UNAVAILABLE = "unavailable"
 SYNC_NOT_NEEDED = "not_needed"
 SYNC_NEEDS_RELINK = "needs_relink"
+SYNC_REFUSED = "refused"
 
 INVALID_TOKEN = "INVALID_ACCESS_TOKEN_EXCEPTION"
+INVALID_REQUEST = "INVALID_REQUEST_EXCEPTION"
 
 
 class ManagedAlexaConfig(AlexaConfig):
@@ -66,6 +70,7 @@ class ManagedAlexaConfig(AlexaConfig):
         )
         self._entities: dict[str, dict[str, Any]] = {}
         self._entity_config: dict[str, dict[str, Any]] = {}
+        self.refused: set[str] = set()
         self._rejected = False
         self._cancel_recover: CALLBACK_TYPE | None = None
         self.async_load_entities(entry)
@@ -180,7 +185,7 @@ class ManagedAlexaConfig(AlexaConfig):
         if not self.can_sync:
             return SYNC_UNAVAILABLE
         result = await self._async_send(upsert, remove)
-        if result == SYNC_OK:
+        if result in (SYNC_OK, SYNC_REFUSED):  # either way, the token is good
             self._rejected = False
             if not self.authorized:
                 await self.set_authorized(True)
@@ -189,36 +194,70 @@ class ManagedAlexaConfig(AlexaConfig):
         return result
 
     async def _async_send(self, upsert: list[str], remove: list[str]) -> str:
+        self.refused.difference_update(upsert, remove)
+        results = set()
         try:
             for send, ids in (
                 (async_send_delete_message, remove),
                 (async_send_add_or_update_message, upsert),
             ):
                 for start in range(0, len(ids), SYNC_CHUNK):
-                    chunk = ids[start : start + SYNC_CHUNK]
-                    for last_try in (False, True):
-                        if not await self.async_get_access_token():
-                            return self._async_no_token_reason()
-                        response = await send(self.hass, self, chunk)
-                        if response.status == HTTPStatus.ACCEPTED:
-                            break
-                        error = await response.text()
-                        if INVALID_TOKEN in error and not last_try:
-                            # Expired early or revoked: ask for a fresh one once
-                            self.async_invalidate_access_token()
-                            continue
-                        _LOGGER.error(
-                            "Alexa refused the device update (HTTP %s): %s",
-                            response.status,
-                            error,
-                        )
-                        return (
-                            SYNC_NEEDS_RELINK if INVALID_TOKEN in error else SYNC_FAILED
-                        )
+                    result = await self._async_send_chunk(
+                        send, ids[start : start + SYNC_CHUNK]
+                    )
+                    if result not in (SYNC_OK, SYNC_REFUSED):
+                        return result
+                    results.add(result)
         except Exception:  # noqa: BLE001 - never lose a saved change to a network error
             _LOGGER.exception("Could not send the device update to Alexa")
             return SYNC_FAILED
-        return SYNC_OK
+        return SYNC_OK if SYNC_OK in results else SYNC_REFUSED
+
+    async def _async_send_chunk(self, send: Callable, ids: list[str]) -> str:
+        """Send devices together, splitting the group when Alexa refuses its content.
+
+        One device that Alexa cannot parse makes it refuse the whole message and
+        the answer does not say which one it was.
+        """
+        for last_try in (False, True):
+            if not await self.async_get_access_token():
+                return self._async_no_token_reason()
+            response = await send(self.hass, self, ids)
+            if response.status == HTTPStatus.ACCEPTED:
+                return SYNC_OK
+            error = await response.text()
+            if INVALID_TOKEN not in error or last_try:
+                break
+            # Expired early or revoked: ask for a fresh one once
+            self.async_invalidate_access_token()
+
+        if INVALID_REQUEST in error:
+            if len(ids) == 1:
+                self._async_note_refused(ids[0], error)
+                return SYNC_REFUSED
+            results = set()
+            for half in (ids[: len(ids) // 2], ids[len(ids) // 2 :]):
+                result = await self._async_send_chunk(send, half)
+                if result not in (SYNC_OK, SYNC_REFUSED):
+                    return result
+                results.add(result)
+            return SYNC_OK if SYNC_OK in results else SYNC_REFUSED
+
+        _LOGGER.error(
+            "Alexa refused the device update (HTTP %s): %s", response.status, error
+        )
+        return SYNC_NEEDS_RELINK if INVALID_TOKEN in error else SYNC_FAILED
+
+    @callback
+    def _async_note_refused(self, entity_id: str, error: str) -> None:
+        """Remember a device Alexa refuses and log what was sent about it."""
+        state = self.hass.states.get(entity_id)
+        sent = None
+        if state and self.should_expose(entity_id):
+            self.refused.add(entity_id)
+            sent = ENTITY_ADAPTERS[state.domain](self.hass, self, state)
+            sent = json_dumps(sent.serialize_discovery())
+        _LOGGER.error("Alexa refused %s: %s. Sent: %s", entity_id, error, sent)
 
     @callback
     def _async_no_token_reason(self) -> str:
