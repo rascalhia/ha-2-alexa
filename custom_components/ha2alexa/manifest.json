@@ -1,0 +1,14 @@
+{
+  "domain": "ha2alexa",
+  "name": "HA2Alexa",
+  "after_dependencies": ["cloud"],
+  "codeowners": ["@rascalhia"],
+  "config_flow": true,
+  "dependencies": ["alexa", "frontend", "http", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/rascalhia/ha-2-alexa",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/rascalhia/ha-2-alexa/issues",
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

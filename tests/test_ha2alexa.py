@@ -1,0 +1,225 @@
+"""Tests against real Home Assistant, with Amazon's servers mocked."""
+
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.components import alexa
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+URL = "/api/alexa/smart_home"
+EVENTS = "https://api.amazonalexa.com/v3/events"
+YAML = {
+    "locale": "pt-BR",
+    "endpoint": EVENTS,
+    "client_id": "cid",
+    "client_secret": "sec",
+    "filter": {
+        "include_entity_globs": ["switch.luz_*", "climate.ar_condicionado_*", "input_boolean.away_mode"],
+        "exclude_entities": ["switch.luz_corredor_aux"],
+    },
+    "entity_config": {
+        "switch.luz_sacada": {"name": "Luz Sacada", "display_categories": "LIGHT"},
+        "switch.luz_corredor_aux": {"name": "Nao"},
+    },
+}
+
+
+@pytest.fixture(autouse=True)
+def states(hass):
+    for eid, name in {
+        "switch.luz_sacada": "Sacada L1",
+        "switch.luz_sala": "Sala",
+        "switch.luz_corredor_aux": "Aux",
+        "switch.bomba": "Bomba",
+        "input_boolean.away_mode": "Ausente",
+        "person.x": "X",
+    }.items():
+        hass.states.async_set(eid, "off", {"friendly_name": name})
+
+
+def directive(namespace, name, endpoint=None):
+    d = {"directive": {"header": {"namespace": namespace, "name": name, "payloadVersion": "3", "messageId": "1"}, "payload": {}}}
+    if endpoint:
+        d["directive"]["endpoint"] = {"endpointId": endpoint, "scope": {"type": "BearerToken", "token": "t"}}
+    return d
+
+
+DISCOVER = directive("Alexa.Discovery", "Discover")
+
+
+def entry_with(entities, creds=True):
+    return MockConfigEntry(
+        domain="ha2alexa",
+        data={"locale": "pt-BR", "endpoint": EVENTS, "client_id": "cid" if creds else None, "client_secret": "sec" if creds else None},
+        options={"entities": entities},
+    )
+
+
+def authorized(hass_storage):
+    hass_storage["alexa"] = {"version": 1, "key": "alexa", "data": {"authorized": True, "entity_settings_version": 2}}
+    hass_storage["alexa_auth"] = {"version": 1, "key": "alexa_auth", "data": {
+        "access_token": "tok", "refresh_token": "ref", "expire_time": dt_util.utcnow().replace(year=2099).isoformat()}}
+
+
+async def start(hass, entry):
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def discover(client):
+    r = await client.post(URL, json=DISCOVER)
+    assert r.status == 200
+    return {e["endpointId"]: e for e in (await r.json())["event"]["payload"]["endpoints"]}
+
+
+async def import_yaml(hass):
+    conf = {"alexa": {"smart_home": alexa.SMART_HOME_SCHEMA(YAML)}}
+    with patch("custom_components.ha2alexa.config_flow.async_integration_yaml_config", return_value=conf):
+        r = await hass.config_entries.flow.async_init("ha2alexa", context={"source": "user"})
+        assert r["type"] == "menu"
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "import_yaml"})
+        assert r["description_placeholders"]["count"] == "3"
+        r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
+    await hass.async_block_till_done()
+    assert r["type"] == "create_entry"
+    return r["result"]
+
+
+async def test_import_matches_core_exactly(hass, hass_client):
+    """The discovery answer after migrating equals the one core gives with YAML."""
+    assert await async_setup_component(hass, "alexa", {"alexa": {"smart_home": YAML}})
+    assert await async_setup_component(hass, "panel_custom", {})
+    # the test client freezes the router; real Home Assistant does not
+    assert await async_setup_component(hass, "ha2alexa", {"alexa": {"smart_home": YAML}})
+    core = await discover(await hass_client())
+    entry = await import_yaml(hass)
+    assert entry.options["entities"]["switch.luz_corredor_aux"] == {"expose": False, "name": "Nao"}
+
+    from homeassistant.components.alexa.smart_home import async_handle_message
+    r = await async_handle_message(hass, entry.runtime_data, DISCOVER)
+    assert {e["endpointId"]: e for e in r["event"]["payload"]["endpoints"]} == core
+    assert set(core) == {"switch#luz_sacada", "switch#luz_sala", "input_boolean#away_mode"}
+    assert core["switch#luz_sacada"]["displayCategories"] == ["LIGHT"]
+
+
+async def test_standby_while_yaml_present(hass, hass_ws_client, aioclient_mock):
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, "alexa", {"alexa": {"smart_home": YAML}})
+    assert await async_setup_component(hass, "ha2alexa", {"alexa": {"smart_home": YAML}})
+    await hass.async_block_till_done()
+    assert ir.async_get(hass).async_get_issue("ha2alexa", "yaml_still_active")
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"expose": True}}})
+    assert (await ws.receive_json())["result"] == {"sync": "standby"}
+    assert entry.options["entities"]["switch.bomba"]["expose"] is True
+    assert not aioclient_mock.mock_calls
+
+
+async def test_control_and_auth(hass, hass_client, hass_client_no_auth):
+    calls = []
+    hass.services.async_register("switch", "turn_on", lambda c: calls.append(c.data["entity_id"]))
+    entry = entry_with({"switch.luz_sala": {"expose": True}}, creds=False)
+    await start(hass, entry)
+    assert (await (await hass_client_no_auth()).post(URL, json=DISCOVER)).status == 401
+    client = await hass_client()
+    r = await client.post(URL, json=directive("Alexa.PowerController", "TurnOn", "switch#luz_sala"))
+    assert (await r.json())["event"]["header"]["name"] == "Response"
+    r = await client.post(URL, json=directive("Alexa.PowerController", "TurnOn", "switch#bomba"))
+    assert (await r.json())["event"]["payload"]["type"] == "NO_SUCH_ENDPOINT"
+    await hass.async_block_till_done()
+    assert calls == ["switch.luz_sala"]
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert (await client.post(URL, json=DISCOVER)).status == 503
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert set(await discover(client)) == {"switch#luz_sala"}
+
+
+async def test_edit_syncs_only_changes(hass, hass_ws_client, hass_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=202)
+    entry = entry_with({"switch.luz_sala": {"expose": True, "name": "Sala"}, "switch.luz_sacada": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {
+        "switch.luz_sala": {"expose": False},
+        "switch.bomba": {"expose": True, "name": " Bomba d'água ", "category": "SMARTPLUG"},
+        "switch.luz_sacada": {"expose": True, "name": ""}}})
+    assert (await ws.receive_json())["result"] == {"sync": "ok"}
+    sent = {c[2]["event"]["header"]["name"]: [e["endpointId"] for e in c[2]["event"]["payload"]["endpoints"]] for c in aioclient_mock.mock_calls}
+    assert sent == {"DeleteReport": ["switch#luz_sala"], "AddOrUpdateReport": ["switch#bomba"]}
+    found = await discover(await hass_client())
+    assert set(found) == {"switch#bomba", "switch#luz_sacada"}
+    assert found["switch#bomba"]["friendlyName"] == "Bomba d'água"
+    # name survives being switched off
+    assert entry.options["entities"]["switch.luz_sala"] == {"expose": False, "name": "Sala"}
+
+    # state reports follow the new selection without a reload
+    aioclient_mock.mock_calls.clear()
+    hass.states.async_set("switch.luz_sala", "on")
+    hass.states.async_set("switch.bomba", "on")
+    await hass.async_block_till_done()
+    assert [c[2]["event"]["endpoint"]["endpointId"] for c in aioclient_mock.mock_calls] == ["switch#bomba"]
+
+    await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"category": "NOPE"}}})
+    assert not (await ws.receive_json())["success"]
+
+
+async def test_amazon_failure_keeps_change(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    entry = entry_with({})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"expose": True}}})
+    assert (await ws.receive_json())["result"] == {"sync": "failed"}
+    assert entry.options["entities"]["switch.bomba"] == {"expose": True}
+
+
+async def test_list_and_admin_only(hass, hass_ws_client, hass_admin_user):
+    await start(hass, entry_with({"switch.sumiu": {"expose": True}}, creds=False))
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "ha2alexa/list"})
+    res = (await ws.receive_json())["result"]
+    rows = {e["entity_id"]: e for e in res["entities"]}
+    assert "person.x" not in rows
+    assert rows["switch.sumiu"]["available"] is False
+    assert rows["switch.luz_sala"]["default_category"] == "SWITCH"
+    assert "LIGHT" in res["categories"] and res["can_sync"] is False
+    hass_admin_user.groups = []
+    await ws.send_json_auto_id({"type": "ha2alexa/list"})
+    assert (await ws.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_rename_follows(hass):
+    reg = er.async_get(hass)
+    reg.async_get_or_create("switch", "t", "1", suggested_object_id="velho")
+    entry = entry_with({"switch.velho": {"expose": True, "name": "N"}}, creds=False)
+    await start(hass, entry)
+    reg.async_update_entity("switch.velho", new_entity_id="switch.novo")
+    await hass.async_block_till_done()
+    assert entry.options["entities"] == {"switch.novo": {"expose": True, "name": "N"}}
+    assert entry.runtime_data.should_expose("switch.novo")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_manual_and_reconfigure(hass):
+    r = await hass.config_entries.flow.async_init("ha2alexa", context={"source": "user"})
+    assert r["step_id"] == "manual"
+    base = {"locale": "pt-BR", "endpoint": "north_america"}
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "a"})
+    assert r["errors"] == {"base": "incomplete_credentials"}
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "a", "client_secret": "b"})
+    entry = r["result"]
+    await hass.async_block_till_done()
+    r = await hass.config_entries.flow.async_init("ha2alexa", context={"source": "reconfigure", "entry_id": entry.entry_id})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "c", "endpoint": "europe"})
+    assert r["reason"] == "reconfigure_successful"
+    await hass.async_block_till_done()
+    assert entry.data["client_id"] == "c" and entry.data["client_secret"] == "b"
+    assert entry.data["endpoint"].startswith("https://api.eu.")

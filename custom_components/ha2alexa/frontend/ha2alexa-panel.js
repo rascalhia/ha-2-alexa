@@ -1,0 +1,339 @@
+/* HA2Alexa panel: plain web component, no build step and no external requests. */
+const TEXT = {
+  pt: {
+    title: "Alexa", search: "Buscar por nome, cômodo ou entidade", exposed: "Expostos", all: "Todos",
+    domains: "Todos os domínios", name: "Nome na Alexa", type: "Tipo", auto: "auto",
+    standby: "Em espera: o YAML ainda responde à Alexa. Confira a lista, remova a seção smart_home: do YAML e reinicie o Home Assistant.",
+    nosync: "Avisos automáticos inativos. Depois de salvar, diga “Alexa, descobrir dispositivos”.",
+    save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
+    leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
+    missing: "Indisponível no Home Assistant agora", duplicate: "Nome repetido: a Alexa pode se confundir",
+    exposeShown: (n) => `Expor os ${n} listados`, more: (n) => `Mostrar mais (${n})`,
+    resend: "Reenviar tudo", emptyExposed: "Nada exposto ainda. Abra “Todos” para escolher.", empty: "Nenhum resultado.",
+    s_ok: "Salvo e enviado à Alexa.", s_not_needed: "Salvo.", s_standby: "Salvo. Passa a valer quando o YAML sair.",
+    s_unavailable: "Salvo. Diga “Alexa, descobrir dispositivos”.",
+    s_failed: "Salvo aqui, mas a Alexa não aceitou o envio. Veja o log.", error: "Erro: ",
+    r_ok: "Tudo reenviado à Alexa.", r_failed: "A Alexa não aceitou o envio. Veja o log.",
+    menu: "Menu", expose: "Expor",
+  },
+  en: {
+    title: "Alexa", search: "Search by name, area or entity", exposed: "Exposed", all: "All",
+    domains: "All domains", name: "Name in Alexa", type: "Type", auto: "auto",
+    standby: "On standby: YAML still answers Alexa. Check the list, remove the smart_home: section from YAML and restart Home Assistant.",
+    nosync: "Automatic updates are off. After saving, say “Alexa, discover devices”.",
+    save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
+    leaving: (n) => `${n} will leave Alexa, including groups and routines`,
+    missing: "Not available in Home Assistant right now", duplicate: "Repeated name: Alexa may get confused",
+    exposeShown: (n) => `Expose the ${n} listed`, more: (n) => `Show more (${n})`,
+    resend: "Resend all", emptyExposed: "Nothing exposed yet. Open “All” to choose.", empty: "No results.",
+    s_ok: "Saved and sent to Alexa.", s_not_needed: "Saved.", s_standby: "Saved. Takes effect once YAML is removed.",
+    s_unavailable: "Saved. Say “Alexa, discover devices”.",
+    s_failed: "Saved here, but Alexa refused the update. Check the log.", error: "Error: ",
+    r_ok: "Everything was sent to Alexa again.", r_failed: "Alexa refused the update. Check the log.",
+    menu: "Menu", expose: "Expose",
+  },
+};
+const TYPES_PT = {
+  ACTIVITY_TRIGGER: "Atividade", AIR_CONDITIONER: "Ar-condicionado", AIR_FRESHENER: "Aromatizador",
+  AIR_PURIFIER: "Purificador de ar", AUTO_ACCESSORY: "Acessório de carro", CAMERA: "Câmera",
+  CHRISTMAS_TREE: "Árvore de Natal", COFFEE_MAKER: "Cafeteira", COMPUTER: "Computador",
+  CONTACT_SENSOR: "Sensor de contato", DOOR: "Porta", DOORBELL: "Campainha", EXTERIOR_BLIND: "Persiana externa",
+  FAN: "Ventilador", GAME_CONSOLE: "Videogame", GARAGE_DOOR: "Portão de garagem", HEADPHONES: "Fones de ouvido",
+  HUB: "Hub", HUMIDITY_SENSOR: "Sensor de umidade", INTERIOR_BLIND: "Persiana interna", LAPTOP: "Notebook",
+  LIGHT: "Luz", MICROWAVE: "Micro-ondas", MOBILE_PHONE: "Celular", MOTION_SENSOR: "Sensor de movimento",
+  MUSIC_SYSTEM: "Sistema de som", NETWORK_HARDWARE: "Equipamento de rede", OTHER: "Outro", OVEN: "Forno",
+  PHONE: "Telefone", PRINTER: "Impressora", REMOTE: "Controle remoto", ROUTER: "Roteador", SCENE_TRIGGER: "Cena",
+  SCREEN: "Tela", SECURITY_PANEL: "Painel de alarme", SECURITY_SYSTEM: "Sistema de segurança",
+  SLOW_COOKER: "Panela elétrica", SMARTLOCK: "Fechadura", SMARTPLUG: "Tomada", SPEAKER: "Alto-falante",
+  STREAMING_DEVICE: "Streaming", SWITCH: "Interruptor", TABLET: "Tablet", TEMPERATURE_SENSOR: "Sensor de temperatura",
+  THERMOSTAT: "Termostato", TV: "TV", VACUUM_CLEANER: "Aspirador", WATER_HEATER: "Aquecedor de água",
+  WEARABLE: "Vestível",
+};
+const PAGE = 100;
+const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter((k) => k != null));
+  return node;
+};
+
+const CSS = `
+:host{display:block;min-height:100vh;background:var(--primary-background-color);color:var(--primary-text-color);
+  font-family:var(--ha-font-family-body,Roboto,sans-serif);--b:var(--divider-color,#ccc)}
+*{box-sizing:border-box} [hidden]{display:none!important}
+header{position:sticky;top:0;z-index:2;background:var(--app-header-background-color,var(--primary-color));
+  color:var(--app-header-text-color,#fff);display:flex;align-items:center;gap:8px;min-height:56px;padding:0 12px}
+header h1{font-size:20px;font-weight:400;margin:0;flex:1}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;min-height:40px;padding:0 14px;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary-color);outline-offset:2px}
+header button:focus-visible{outline-color:currentColor}
+.icon{padding:8px;min-width:40px} .icon svg{display:block;width:24px;height:24px;fill:currentColor}
+main{max-width:960px;margin:0 auto;padding:12px 12px 120px}
+.note{border-left:4px solid var(--warning-color,#ffa600);background:var(--card-background-color);padding:10px 12px;
+  border-radius:4px;margin-bottom:12px;line-height:1.4}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.tools input{flex:1 1 220px} .tools select{flex:0 1 180px}
+input[type=text],input[type=search],select{min-width:0;height:44px;padding:0 12px;border:1px solid var(--b);
+  border-radius:8px;background:var(--card-background-color);font-size:16px}
+option{background:var(--card-background-color);color:var(--primary-text-color)}
+.tabs{display:flex;gap:4px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.tabs [aria-selected=true]{color:var(--primary-color);box-shadow:inset 0 -2px var(--primary-color);border-radius:0}
+.tabs .bulk{margin-left:auto;color:var(--primary-color)}
+.list{background:var(--card-background-color);border-radius:12px;border:1px solid var(--b);overflow:hidden}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 10px;padding:10px 12px;align-items:center}
+.row+.row{border-top:1px solid var(--b)}
+.who{overflow-wrap:anywhere;cursor:pointer} .who small{display:block;color:var(--secondary-text-color);font-size:12px;margin-top:2px}
+.edit{grid-column:2;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px}
+.warn{grid-column:2;color:var(--error-color,#db4437);font-size:13px}
+.sw{appearance:none;width:44px;height:26px;border-radius:13px;background:var(--disabled-text-color,#999);margin:0;
+  position:relative;cursor:pointer;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
+.sw:checked{background:var(--primary-color)} .sw:checked::after{left:21px}
+.empty{padding:32px 16px;text-align:center;color:var(--secondary-text-color)}
+.more{display:block;margin:12px auto;color:var(--primary-color)}
+.bar{position:fixed;z-index:3;bottom:16px;left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 24px));
+  background:var(--card-background-color);border:1px solid var(--b);border-radius:12px;padding:10px 12px;
+  box-shadow:0 4px 16px rgba(0,0,0,.35);display:flex;align-items:center;gap:8px}
+.bar .msg{flex:1;line-height:1.3} .bar small{display:block;color:var(--error-color,#db4437)}
+.primary{background:var(--primary-color);color:var(--text-primary-color,#fff)}
+@media(min-width:760px){.row.on{grid-template-columns:44px minmax(0,1fr) minmax(0,1.3fr)}.row.on .edit{grid-column:3}
+  .row.on .warn{grid-column:3}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+`;
+
+class HA2AlexaPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._draft = new Map(); // entity_id -> {expose, name, category}
+    this._tab = "exposed";
+    this._limit = PAGE;
+    this._query = "";
+    this._domain = "";
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._start();
+  }
+
+  _start() {
+    this._pt = (this._hass.language || "en").startsWith("pt");
+    this.t = TEXT[this._pt ? "pt" : "en"];
+    const t = this.t;
+    const icon = (path, label, onclick) => {
+      const b = el("button", { className: "icon", title: label, onclick });
+      b.setAttribute("aria-label", label);
+      b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+      return b;
+    };
+    this.$resend = el("button", { textContent: t.resend, hidden: true, onclick: () => this._resend() });
+    this.$note = el("div", { className: "note", hidden: true });
+    this.$search = el("input", { type: "search", placeholder: t.search, oninput: (e) => this._filter({ _query: plain(e.target.value) }) });
+    this.$search.setAttribute("aria-label", t.search);
+    this.$domain = el("select", { onchange: (e) => this._filter({ _domain: e.target.value }) });
+    this.$domain.setAttribute("aria-label", t.domains);
+    this.$tabs = {};
+    const tabs = el("div", { className: "tabs" });
+    for (const key of ["exposed", "all"]) {
+      this.$tabs[key] = el("button", { onclick: () => this._filter({ _tab: key }) });
+      this.$tabs[key].setAttribute("role", "tab");
+      tabs.append(this.$tabs[key]);
+    }
+    this.$bulk = el("button", { className: "bulk", onclick: () => this._exposeShown() });
+    tabs.append(this.$bulk);
+    this.$list = el("div", { className: "list" });
+    this.$more = el("button", { className: "more", onclick: () => { this._limit += PAGE; this._render(); } });
+    this.$msg = el("div", { className: "msg" });
+    this.$msg.setAttribute("role", "status");
+    this.$discard = el("button", { textContent: t.discard, onclick: () => { this._draft.clear(); this._render(); } });
+    this.$save = el("button", { className: "primary", textContent: t.save, onclick: () => this._save() });
+    this.$bar = el("div", { className: "bar", hidden: true }, this.$msg, this.$discard, this.$save);
+    this.shadowRoot.append(
+      el("style", { textContent: CSS }),
+      el("header", {},
+        icon("M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z", t.menu, () =>
+          this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))),
+        el("h1", { textContent: t.title }), this.$resend),
+      el("main", {}, this.$note, el("div", { className: "tools" }, this.$search, this.$domain), tabs, this.$list, this.$more),
+      this.$bar,
+    );
+    this._load();
+  }
+
+  async _load() {
+    try {
+      this._data = await this._hass.callWS({ type: "ha2alexa/list" });
+    } catch (err) {
+      return this._toast(this.t.error + (err.message || err));
+    }
+    const { standby, can_sync, entities, categories } = this._data;
+    this._byId = new Map(entities.map((e) => [e.entity_id, e]));
+    this.$note.hidden = !standby && can_sync;
+    this.$note.textContent = standby ? this.t.standby : this.t.nosync;
+    this.$resend.hidden = standby || !can_sync;
+    this._types = categories.map((c) => [c, this._typeLabel(c)]).sort((a, b) => a[1].localeCompare(b[1]));
+    const domains = [...new Set(entities.map((e) => e.entity_id.split(".")[0]))].sort();
+    this.$domain.replaceChildren(
+      el("option", { value: "", textContent: this.t.domains }),
+      ...domains.map((d) => el("option", { value: d, textContent: d, selected: d === this._domain })),
+    );
+    if (!this._loaded && !entities.some((e) => e.expose)) this._tab = "all";
+    this._loaded = true;
+    this._render();
+  }
+
+  _typeLabel(c) {
+    return (this._pt && TYPES_PT[c]) || c[0] + c.slice(1).toLowerCase().replaceAll("_", " ");
+  }
+
+  _value(e) {
+    return this._draft.get(e.entity_id) || { expose: e.expose, name: e.name, category: e.category };
+  }
+
+  _set(e, change) {
+    const next = { ...this._value(e), ...change };
+    const same = next.expose === e.expose && next.name.trim() === e.name && next.category === e.category;
+    if (same) this._draft.delete(e.entity_id);
+    else this._draft.set(e.entity_id, next);
+  }
+
+  _filter(change) {
+    Object.assign(this, change);
+    this._limit = PAGE;
+    this._render();
+  }
+
+  _shown() {
+    return this._data.entities.filter((e) => {
+      // Something just switched off stays visible until saved, so it can be undone
+      if (this._tab === "exposed" && !e.expose && !this._value(e).expose) return false;
+      if (this._tab === "all" && e.auxiliary && !e.expose && !this._query) return false;
+      if (this._domain && !e.entity_id.startsWith(this._domain + ".")) return false;
+      return !this._query || plain([e.default_name, this._value(e).name, e.area || "", e.entity_id].join(" ")).includes(this._query);
+    });
+  }
+
+  _render() {
+    if (!this._data) return;
+    const t = this.t;
+    const shown = this._shown();
+    const exposed = this._data.entities.filter((e) => this._value(e).expose).length;
+    for (const [key, tab] of Object.entries(this.$tabs)) {
+      tab.textContent = key === "exposed" ? `${t.exposed} (${exposed})` : t.all;
+      tab.setAttribute("aria-selected", key === this._tab);
+    }
+    const pending = shown.filter((e) => !this._value(e).expose).length;
+    this.$bulk.hidden = this._tab !== "all" || !(this._query || this._domain) || !pending;
+    this.$bulk.textContent = t.exposeShown(pending);
+    this._warns = [];
+    this.$list.replaceChildren(...shown.slice(0, this._limit).map((e) => this._row(e)));
+    if (!shown.length) {
+      const none = this._tab === "exposed" && !this._query && !this._domain;
+      this.$list.append(el("div", { className: "empty", textContent: none ? t.emptyExposed : t.empty }));
+    }
+    this.$more.hidden = shown.length <= this._limit;
+    this.$more.textContent = t.more(shown.length - this._limit);
+    this._refresh();
+  }
+
+  _row(e) {
+    const t = this.t;
+    const v = this._value(e);
+    const id = "x-" + e.entity_id;
+    const toggle = el("input", { type: "checkbox", className: "sw", id, checked: v.expose, onchange: (ev) => {
+      this._set(e, { expose: ev.target.checked });
+      this._render();
+      this.shadowRoot.getElementById(id)?.focus();
+    } });
+    toggle.setAttribute("role", "switch");
+    const who = el("label", { className: "who", htmlFor: id }, e.default_name,
+      el("small", { textContent: [e.area, e.entity_id].filter(Boolean).join(" · ") }));
+    const row = el("div", { className: "row" + (v.expose ? " on" : "") }, toggle, who);
+    if (v.expose) {
+      const name = el("input", { type: "text", value: v.name, placeholder: e.default_name, maxLength: 128,
+        oninput: (ev) => { this._set(e, { name: ev.target.value }); this._refresh(); } });
+      name.setAttribute("aria-label", `${t.name}: ${e.default_name}`);
+      const type = el("select", { onchange: (ev) => { this._set(e, { category: ev.target.value }); this._refresh(); } },
+        el("option", { value: "", textContent: `${this._typeLabel(e.default_category)} (${t.auto})` }),
+        ...this._types.map(([value, label]) => el("option", { value, textContent: label })));
+      type.value = v.category;
+      type.setAttribute("aria-label", `${t.type}: ${e.default_name}`);
+      const warn = el("div", { className: "warn", hidden: true });
+      this._warns.push([e, warn]);
+      row.append(el("div", { className: "edit" }, name, type), warn);
+    }
+    return row;
+  }
+
+  /* Updates counters and warnings without rebuilding inputs, so typing keeps focus. */
+  _refresh() {
+    const t = this.t;
+    const names = new Map();
+    const alexaName = (e) => plain(this._value(e).name || e.default_name);
+    for (const e of this._data.entities) {
+      if (this._value(e).expose) names.set(alexaName(e), (names.get(alexaName(e)) || 0) + 1);
+    }
+    for (const [e, node] of this._warns) {
+      node.textContent = !e.available ? t.missing : names.get(alexaName(e)) > 1 ? t.duplicate : "";
+      node.hidden = !node.textContent;
+    }
+    const n = this._draft.size;
+    if (n) {
+      clearTimeout(this._timer);
+      const leaving = [...this._draft].filter(([id, v]) => this._byId.get(id).expose && !v.expose).length;
+      this.$msg.replaceChildren(t.changes(n));
+      if (leaving) this.$msg.append(el("small", { textContent: t.leaving(leaving) }));
+      this.$bar.hidden = false;
+    } else if (!this._toasting) this.$bar.hidden = true;
+    this.$save.hidden = this.$discard.hidden = !n;
+  }
+
+  _exposeShown() {
+    for (const e of this._shown()) this._set(e, { expose: true });
+    this._render();
+  }
+
+  async _save() {
+    if (this._busy) return;
+    this._busy = this.$save.disabled = true;
+    this.$save.textContent = this.t.saving;
+    const sent = new Map(this._draft);
+    try {
+      const { sync } = await this._hass.callWS({ type: "ha2alexa/update", changes: Object.fromEntries(sent) });
+      // Keep anything edited while the save was running
+      for (const [id, v] of sent) if (this._draft.get(id) === v) this._draft.delete(id);
+      await this._load();
+      if (!this._draft.size) this._toast(this.t["s_" + sync]);
+    } catch (err) {
+      this.$msg.replaceChildren(this.t.error + (err.message || err));
+    } finally {
+      this._busy = this.$save.disabled = false;
+      this.$save.textContent = this.t.save;
+    }
+  }
+
+  async _resend() {
+    this.$resend.disabled = true;
+    try {
+      const { sync } = await this._hass.callWS({ type: "ha2alexa/sync" });
+      this._toast(sync === "ok" ? this.t.r_ok : this.t.r_failed);
+    } catch (err) {
+      this._toast(this.t.error + (err.message || err));
+    } finally {
+      this.$resend.disabled = false;
+    }
+  }
+
+  _toast(text) {
+    this._toasting = true;
+    this.$msg.replaceChildren(text);
+    this.$save.hidden = this.$discard.hidden = true;
+    this.$bar.hidden = false;
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => { this._toasting = false; this.$bar.hidden = !this._draft.size; }, 5000);
+  }
+}
+if (!customElements.get("ha2alexa-panel")) customElements.define("ha2alexa-panel", HA2AlexaPanel);

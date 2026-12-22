@@ -1,0 +1,178 @@
+"""WebSocket API used by the panel."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.components.alexa.entities import DisplayCategory, async_get_entities
+from homeassistant.const import CONF_NAME
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import (
+    area_registry as ar,
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
+
+from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE, DOMAIN, MAX_NAME_LENGTH
+
+CATEGORIES = sorted(
+    value
+    for key, value in vars(DisplayCategory).items()
+    if key.isupper() and isinstance(value, str)
+)
+
+SYNC_STANDBY = "standby"
+SYNC_NOT_NEEDED = "not_needed"
+
+
+@callback
+def async_setup(hass: HomeAssistant) -> None:
+    """Register the commands."""
+    websocket_api.async_register_command(hass, ws_list)
+    websocket_api.async_register_command(hass, ws_update)
+    websocket_api.async_register_command(hass, ws_sync)
+
+
+@callback
+def _loaded_entry(hass: HomeAssistant, connection, msg):
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    if not entries:
+        connection.send_error(msg["id"], "not_loaded", "HA2Alexa is not loaded")
+        return None
+    return entries[0]
+
+
+@callback
+def _standby(hass: HomeAssistant) -> bool:
+    from . import DATA_YAML_ACTIVE  # noqa: PLC0415 - avoid an import cycle
+
+    return hass.data[DATA_YAML_ACTIVE]
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha2alexa/list"})
+@websocket_api.require_admin
+@callback
+def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Return every entity Alexa supports, plus the saved settings."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    config = entry.runtime_data
+    saved: dict[str, dict[str, Any]] = entry.options.get(CONF_ENTITIES, {})
+    entity_reg, device_reg = er.async_get(hass), dr.async_get(hass)
+    area_reg = ar.async_get(hass)
+
+    def _row(entity_id: str) -> dict[str, Any]:
+        reg = entity_reg.async_get(entity_id)
+        area_id = reg.area_id if reg else None
+        if reg and not area_id and reg.device_id:
+            device = device_reg.async_get(reg.device_id)
+            area_id = device.area_id if device else None
+        area = area_reg.async_get_area(area_id) if area_id else None
+        settings = saved.get(entity_id, {})
+        return {
+            "entity_id": entity_id,
+            "area": area.name if area else None,
+            "auxiliary": bool(reg and (reg.entity_category or reg.hidden_by)),
+            "expose": bool(settings.get(CONF_EXPOSE)),
+            "name": settings.get(CONF_NAME) or "",
+            "category": settings.get(CONF_CATEGORY) or "",
+        }
+
+    rows = {}
+    for entity in async_get_entities(hass, config):
+        entity.entity_conf = {}  # what Alexa would use with nothing customized
+        rows[entity.entity_id] = _row(entity.entity_id) | {
+            "available": True,
+            "default_name": entity.friendly_name(),
+            "default_category": (entity.default_display_categories() or ["OTHER"])[0],
+        }
+    for entity_id in saved:
+        if entity_id not in rows:
+            rows[entity_id] = _row(entity_id) | {
+                "available": False,
+                "default_name": entity_id,
+                "default_category": "OTHER",
+            }
+
+    connection.send_result(
+        msg["id"],
+        {
+            "standby": _standby(hass),
+            "can_sync": config.can_sync,
+            "has_credentials": config.supports_auth,
+            "categories": CATEGORIES,
+            "entities": sorted(
+                rows.values(), key=lambda r: (r["default_name"].lower(), r["entity_id"])
+            ),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "ha2alexa/update",
+        vol.Required("changes"): {
+            cv.entity_id: vol.Schema(
+                {
+                    vol.Optional(CONF_EXPOSE): bool,
+                    vol.Optional(CONF_NAME): vol.All(
+                        str, vol.Strip, vol.Length(max=MAX_NAME_LENGTH)
+                    ),
+                    vol.Optional(CONF_CATEGORY): vol.In(["", *CATEGORIES]),
+                }
+            )
+        },
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Save changes and push only what changed to Alexa."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    entities = {k: dict(v) for k, v in entry.options.get(CONF_ENTITIES, {}).items()}
+    upsert: list[str] = []
+    remove: list[str] = []
+
+    for entity_id, change in msg["changes"].items():
+        before = entities.get(entity_id, {CONF_EXPOSE: False})
+        after = {k: v for k, v in (before | change).items() if v != ""}
+        if after == before:
+            continue
+        entities[entity_id] = after
+        if after[CONF_EXPOSE]:
+            upsert.append(entity_id)
+        elif before[CONF_EXPOSE]:
+            remove.append(entity_id)
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_ENTITIES: entities}
+    )
+    entry.runtime_data.async_load_entities(entry)
+
+    if _standby(hass):
+        sync = SYNC_STANDBY
+    elif not upsert and not remove:
+        sync = SYNC_NOT_NEEDED
+    else:
+        sync = await entry.runtime_data.async_sync(upsert, remove)
+    connection.send_result(msg["id"], {"sync": sync})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha2alexa/sync"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_sync(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Send every exposed device to Alexa again."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    if _standby(hass):
+        sync = SYNC_STANDBY
+    else:
+        config = entry.runtime_data
+        sync = await config.async_sync(config.exposed_entity_ids, [])
+    connection.send_result(msg["id"], {"sync": sync})

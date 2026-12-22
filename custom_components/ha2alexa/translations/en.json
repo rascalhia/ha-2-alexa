@@ -1,0 +1,61 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Existing configuration found",
+        "description": "Your YAML has an `alexa: smart_home:` section.",
+        "menu_options": {
+          "import_yaml": "Import from YAML",
+          "manual": "Start from scratch"
+        }
+      },
+      "import_yaml": {
+        "title": "Import from YAML",
+        "description": "{count} devices will be imported as exposed, with their names, types and the skill credentials. Your YAML is not changed."
+      },
+      "manual": {
+        "title": "Alexa Smart Home",
+        "description": "Client ID and secret come from the Permissions page of your skill (Alexa Skill Messaging). They are optional: without them voice control works, but Alexa is not told about new devices or state changes.",
+        "data": {
+          "locale": "Alexa language",
+          "endpoint": "Alexa region",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      },
+      "reconfigure": {
+        "title": "Alexa Smart Home",
+        "description": "Leave the secret blank to keep the saved one.",
+        "data": {
+          "locale": "Alexa language",
+          "endpoint": "Alexa region",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      }
+    },
+    "error": {
+      "incomplete_credentials": "Fill in both the client ID and the client secret, or neither."
+    },
+    "abort": {
+      "reconfigure_successful": "Settings saved.",
+      "single_instance_allowed": "HA2Alexa is already configured.",
+      "invalid_yaml": "configuration.yaml has an error, so it could not be read. Fix it and try again."
+    }
+  },
+  "selector": {
+    "endpoint": {
+      "options": {
+        "north_america": "Americas",
+        "europe": "Europe and India",
+        "far_east": "Far East and Australia"
+      }
+    }
+  },
+  "issues": {
+    "yaml_still_active": {
+      "title": "Alexa is still using your YAML configuration",
+      "description": "HA2Alexa is on standby because `alexa: smart_home:` is still in your YAML.\n\n1. Check the devices in the Alexa panel.\n2. Remove (or comment out) only the `smart_home:` section.\n3. Restart Home Assistant.\n\nThe address stays the same, so your Lambda needs no change. To go back, restore the section and restart."
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configuração existente encontrada",
+        "description": "Seu YAML tem uma seção `alexa: smart_home:`.",
+        "menu_options": {
+          "import_yaml": "Importar do YAML",
+          "manual": "Começar do zero"
+        }
+      },
+      "import_yaml": {
+        "title": "Importar do YAML",
+        "description": "{count} dispositivos serão importados como expostos, com nomes, tipos e as credenciais da skill. Seu YAML não será alterado."
+      },
+      "manual": {
+        "title": "Alexa Smart Home",
+        "description": "O client ID e o secret ficam na página Permissions da sua skill (Alexa Skill Messaging). São opcionais: sem eles o controle por voz funciona, mas a Alexa não é avisada de dispositivos novos nem de mudanças de estado.",
+        "data": {
+          "locale": "Idioma da Alexa",
+          "endpoint": "Região da Alexa",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      },
+      "reconfigure": {
+        "title": "Alexa Smart Home",
+        "description": "Deixe o secret em branco para manter o atual.",
+        "data": {
+          "locale": "Idioma da Alexa",
+          "endpoint": "Região da Alexa",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      }
+    },
+    "error": {
+      "incomplete_credentials": "Preencha o client ID e o client secret, ou nenhum dos dois."
+    },
+    "abort": {
+      "reconfigure_successful": "Configurações salvas.",
+      "single_instance_allowed": "O HA2Alexa já está configurado.",
+      "invalid_yaml": "O configuration.yaml tem um erro e não pôde ser lido. Corrija e tente de novo."
+    }
+  },
+  "selector": {
+    "endpoint": {
+      "options": {
+        "north_america": "Américas",
+        "europe": "Europa e Índia",
+        "far_east": "Extremo Oriente e Austrália"
+      }
+    }
+  },
+  "issues": {
+    "yaml_still_active": {
+      "title": "A Alexa ainda usa a sua configuração em YAML",
+      "description": "O HA2Alexa está em espera porque `alexa: smart_home:` ainda está no seu YAML.\n\n1. Confira os dispositivos no painel Alexa.\n2. Remova (ou comente) apenas a seção `smart_home:`.\n3. Reinicie o Home Assistant.\n\nO endereço continua o mesmo, então a sua Lambda não muda. Para voltar atrás, restaure a seção e reinicie."
+    }
+  }
+}

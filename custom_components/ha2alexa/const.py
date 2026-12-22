@@ -1,0 +1,22 @@
+"""Constants for HA2Alexa."""
+
+from typing import Final
+
+DOMAIN: Final = "ha2alexa"
+
+# config_entry.options[CONF_ENTITIES] = {entity_id: {expose, name, category, description}}
+CONF_ENTITIES: Final = "entities"
+CONF_EXPOSE: Final = "expose"
+CONF_CATEGORY: Final = "category"
+
+ENDPOINTS: Final = {
+    "https://api.amazonalexa.com/v3/events": "north_america",
+    "https://api.eu.amazonalexa.com/v3/events": "europe",
+    "https://api.fe.amazonalexa.com/v3/events": "far_east",
+}
+DEFAULT_ENDPOINT: Final = "https://api.amazonalexa.com/v3/events"
+
+ISSUE_YAML: Final = "yaml_still_active"
+MAX_NAME_LENGTH: Final = 128
+PANEL_URL_PATH: Final = "ha2alexa"
+STATIC_URL: Final = "/ha2alexa_static"
