@@ -12,6 +12,7 @@ from homeassistant.components.alexa.const import (
     CONF_ENTITY_CONFIG,
     CONF_FILTER,
     CONF_LOCALE,
+    STORAGE_REFRESH_TOKEN,
 )
 from homeassistant.components.alexa.entities import ENTITY_ADAPTERS
 from homeassistant.components.alexa.smart_home import AlexaConfig
@@ -39,6 +40,10 @@ SYNC_CHUNK = 50
 SYNC_OK = "ok"
 SYNC_FAILED = "failed"
 SYNC_UNAVAILABLE = "unavailable"
+SYNC_NOT_NEEDED = "not_needed"
+SYNC_NEEDS_RELINK = "needs_relink"
+
+INVALID_TOKEN = "INVALID_ACCESS_TOKEN_EXCEPTION"
 
 
 class ManagedAlexaConfig(AlexaConfig):
@@ -58,6 +63,7 @@ class ManagedAlexaConfig(AlexaConfig):
         )
         self._entities: dict[str, dict[str, Any]] = {}
         self._entity_config: dict[str, dict[str, Any]] = {}
+        self.needs_relink = False
         self.async_load_entities(entry)
 
     @callback
@@ -95,30 +101,78 @@ class ManagedAlexaConfig(AlexaConfig):
         """Return if Alexa can be told about changes proactively."""
         return bool(self.should_report_state and self.endpoint)
 
+    async def async_accept_grant(self, code: str) -> str | None:
+        """Accept the authorization Alexa sends when the skill is linked."""
+        token = await super().async_accept_grant(code)
+        if token:
+            self.needs_relink = False
+        return token
+
+    @callback
+    def async_missing(self, entity_ids: list[str]) -> list[str]:
+        """Return the entities that cannot be described to Alexa right now."""
+        return [e for e in entity_ids if self.hass.states.get(e) is None]
+
     async def async_sync(self, upsert: list[str], remove: list[str]) -> str:
         """Push added, changed and removed devices to Alexa."""
+        missing = self.async_missing(upsert)
+        upsert = [e for e in upsert if e not in missing]
+        if not upsert and not remove:
+            return SYNC_NOT_NEEDED
         if not self.can_sync:
             return SYNC_UNAVAILABLE
+        result = await self._async_send(upsert, remove)
+        if result in (SYNC_OK, SYNC_NEEDS_RELINK):
+            self.needs_relink = result == SYNC_NEEDS_RELINK
+        return result
+
+    async def _async_send(self, upsert: list[str], remove: list[str]) -> str:
         try:
             for send, ids in (
                 (async_send_delete_message, remove),
                 (async_send_add_or_update_message, upsert),
             ):
                 for start in range(0, len(ids), SYNC_CHUNK):
-                    response = await send(
-                        self.hass, self, ids[start : start + SYNC_CHUNK]
-                    )
-                    if response.status != HTTPStatus.ACCEPTED:
+                    chunk = ids[start : start + SYNC_CHUNK]
+                    for last_try in (False, True):
+                        if not await self.async_get_access_token():
+                            return self._async_no_token_reason()
+                        response = await send(self.hass, self, chunk)
+                        if response.status == HTTPStatus.ACCEPTED:
+                            break
+                        error = await response.text()
+                        if INVALID_TOKEN in error and not last_try:
+                            # Expired early or revoked: ask for a fresh one once
+                            self.async_invalidate_access_token()
+                            continue
                         _LOGGER.error(
                             "Alexa refused the device update (HTTP %s): %s",
                             response.status,
-                            await response.text(),
+                            error,
                         )
-                        return SYNC_FAILED
+                        return (
+                            SYNC_NEEDS_RELINK if INVALID_TOKEN in error else SYNC_FAILED
+                        )
         except Exception:  # noqa: BLE001 - never lose a saved change to a network error
             _LOGGER.exception("Could not send the device update to Alexa")
             return SYNC_FAILED
         return SYNC_OK
+
+    @callback
+    def _async_no_token_reason(self) -> str:
+        """Tell a missing authorization from a failed renewal.
+
+        Linking again can empty the user's Alexa groups, so it is only suggested
+        when Alexa never authorized this skill, not on a network error.
+        """
+        prefs = getattr(self._auth, "_prefs", None) or {}
+        if prefs.get(STORAGE_REFRESH_TOKEN):
+            return SYNC_FAILED  # core already logged the reason
+        _LOGGER.warning(
+            "Alexa has not authorized updates yet: disable and enable the skill in "
+            "the Alexa app"
+        )
+        return SYNC_NEEDS_RELINK
 
 
 @callback

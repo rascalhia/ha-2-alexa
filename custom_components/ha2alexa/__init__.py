@@ -17,7 +17,6 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.loader import async_get_integration
 from homeassistant.util.hass_dict import HassKey
 
 from . import websocket
@@ -36,6 +35,7 @@ type HA2AlexaConfigEntry = ConfigEntry[ManagedAlexaConfig]
 DATA_YAML_ACTIVE: HassKey[bool] = HassKey(f"{DOMAIN}_yaml_active")
 DATA_VIEW_REGISTERED: HassKey[bool] = HassKey(f"{DOMAIN}_view_registered")
 
+PANEL_FILE = "ha2alexa-panel.js"
 RENAME_SYNC_DELAY = 10
 
 
@@ -81,14 +81,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: HA2AlexaConfigEntry) -> 
             except Exception:  # noqa: BLE001 - voice control works without it
                 _LOGGER.exception("Could not enable state reporting to Alexa")
 
-    integration = await async_get_integration(hass, DOMAIN)
+    # Changes with the file, so browsers never keep an old panel after an update
+    panel = Path(__file__).parent / "frontend" / PANEL_FILE
+    stamp = int((await hass.async_add_executor_job(panel.stat)).st_mtime)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,
         webcomponent_name="ha2alexa-panel",
         sidebar_title="Alexa",
         sidebar_icon="mdi:account-voice",
-        module_url=f"{STATIC_URL}/ha2alexa-panel.js?v={integration.version}",
+        module_url=f"{STATIC_URL}/{PANEL_FILE}?v={stamp}",
         require_admin=True,
         config_panel_domain=DOMAIN,
     )

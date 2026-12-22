@@ -15,27 +15,34 @@
       },
       "manual": {
         "title": "Alexa Smart Home",
-        "description": "Client ID and secret come from the Permissions page of your skill (Alexa Skill Messaging). They are optional: without them voice control works, but Alexa is not told about new devices or state changes.",
+        "description": "The credentials are optional. Without them voice control works, but Alexa is not told about new devices or state changes.\n\nTo get them, open your skill in the Alexa developer console, go to **Build → Permissions**, turn on **Send Alexa Events** and copy the values shown under **Alexa Skill Messaging**. They are not the account linking values.\n\nAfterwards, disable and enable the skill in the Alexa app: that is when Alexa authorizes the updates.",
         "data": {
           "locale": "Alexa language",
           "endpoint": "Alexa region",
           "client_id": "Client ID",
           "client_secret": "Client secret"
+        },
+        "data_description": {
+          "client_id": "Starts with amzn1.application-oa2-client."
         }
       },
       "reconfigure": {
         "title": "Alexa Smart Home",
-        "description": "Leave the secret blank to keep the saved one.",
+        "description": "Leave the secret blank to keep the saved one. If you change the credentials, disable and enable the skill in the Alexa app afterwards.",
         "data": {
           "locale": "Alexa language",
           "endpoint": "Alexa region",
           "client_id": "Client ID",
           "client_secret": "Client secret"
+        },
+        "data_description": {
+          "client_id": "Starts with amzn1.application-oa2-client."
         }
       }
     },
     "error": {
-      "incomplete_credentials": "Fill in both the client ID and the client secret, or neither."
+      "incomplete_credentials": "Fill in both the client ID and the client secret, or neither.",
+      "invalid_client_id": "This is not the Alexa Skill Messaging client ID. It starts with amzn1. and is on the Permissions page of your skill. A web address is the account linking one."
     },
     "abort": {
       "reconfigure_successful": "Settings saved.",

@@ -12,6 +12,17 @@ Para quem já usa (ou vai criar) a [skill própria com AWS Lambda](https://www.h
 2. Reinicie o Home Assistant.
 3. **Configurações → Dispositivos e serviços → Adicionar integração → HA2Alexa**.
 
+## Começando do zero
+
+Antes, você precisa da sua própria skill Smart Home e da Lambda: siga o [guia oficial](https://www.home-assistant.io/integrations/alexa.smart_home/), pulando a parte do `configuration.yaml`. Depois, nesta ordem:
+
+1. No [console de desenvolvedor da Alexa](https://developer.amazon.com/alexa/console/ask), abra sua skill, vá em **Build → Permissions** e ligue **Send Alexa Events**. O client ID (`amzn1.application-oa2-client.…`) e o secret aparecem em **Alexa Skill Messaging**. Não são os valores da vinculação de conta.
+2. Adicione a integração HA2Alexa e cole os dois.
+3. Escolha as entidades no painel **Alexa**.
+4. Por último, ative a skill no app da Alexa e entre com o login do Home Assistant. Se ela já estava ativa, desative e ative de novo: é só nessa hora que a Alexa autoriza os avisos. Isso pode esvaziar grupos e rotinas.
+
+**Dica:** no passo 4, entre com um usuário do Home Assistant criado só para a Alexa, sem administrador. Não o restrinja à rede local, porque a Lambda chega de fora.
+
 ## Migração do YAML
 
 1. Ao adicionar a integração, escolha **Importar do YAML**. Os globs viram uma lista de entidades, com nomes, tipos e credenciais.
@@ -22,7 +33,7 @@ O endereço (`/api/alexa/smart_home`), os identificadores dos dispositivos e a a
 
 ## Bom saber
 
-- Com client ID e secret, as mudanças vão para a Alexa ao salvar. Sem eles, diga "Alexa, descobrir dispositivos".
+- Com client ID e secret, as mudanças vão para a Alexa ao salvar, e "descobrir dispositivos" não acha nada novo porque o dispositivo já está lá. Sem eles, diga "Alexa, descobrir dispositivos".
 - Desligar um dispositivo no painel o remove da Alexa, inclusive de grupos e rotinas.
 - Não há globs: uma entidade nova precisa ser ligada no painel.
 - O tipo muda como a Alexa apresenta e agrupa o dispositivo, não o que ele sabe fazer.
@@ -30,6 +41,12 @@ O endereço (`/api/alexa/smart_home`), os identificadores dos dispositivos e a a
 - As credenciais ficam em `.storage`, como nas demais integrações.
 
 A integração reutiliza classes internas do `alexa` do Home Assistant, que podem mudar entre versões. Testada na 2026.10.4 e na 2026.12.3.
+
+## Problemas comuns
+
+- **"A Alexa ainda não autorizou os avisos automáticos"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): desative e ative a skill no app da Alexa e toque em **Reenviar tudo**.
+- **"Error calling LWA to get auth token"** no log: em geral, client ID ou secret errado. Copie os dois de novo, corrija em **Reconfigurar** e ative a skill outra vez. Já "Timeout calling LWA" é problema de rede.
+- **O painel continua em espera**: `alexa: smart_home:` ainda está no YAML, ou faltou reiniciar.
 
 ## Testes
 

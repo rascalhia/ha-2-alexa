@@ -15,7 +15,7 @@ EVENTS = "https://api.amazonalexa.com/v3/events"
 YAML = {
     "locale": "pt-BR",
     "endpoint": EVENTS,
-    "client_id": "cid",
+    "client_id": "amzn1.cid",
     "client_secret": "sec",
     "filter": {
         "include_entity_globs": ["switch.luz_*", "climate.ar_condicionado_*", "input_boolean.away_mode"],
@@ -54,7 +54,7 @@ DISCOVER = directive("Alexa.Discovery", "Discover")
 def entry_with(entities, creds=True):
     return MockConfigEntry(
         domain="ha2alexa",
-        data={"locale": "pt-BR", "endpoint": EVENTS, "client_id": "cid" if creds else None, "client_secret": "sec" if creds else None},
+        data={"locale": "pt-BR", "endpoint": EVENTS, "client_id": "amzn1.cid" if creds else None, "client_secret": "sec" if creds else None},
         options={"entities": entities},
     )
 
@@ -77,8 +77,8 @@ async def discover(client):
     return {e["endpointId"]: e for e in (await r.json())["event"]["payload"]["endpoints"]}
 
 
-async def import_yaml(hass):
-    conf = {"alexa": {"smart_home": alexa.SMART_HOME_SCHEMA(YAML)}}
+async def import_yaml(hass, **changes):
+    conf = {"alexa": {"smart_home": alexa.SMART_HOME_SCHEMA(YAML | changes)}}
     with patch("custom_components.ha2alexa.config_flow.async_integration_yaml_config", return_value=conf):
         r = await hass.config_entries.flow.async_init("ha2alexa", context={"source": "user"})
         assert r["type"] == "menu"
@@ -86,6 +86,8 @@ async def import_yaml(hass):
         assert r["description_placeholders"]["count"] == "3"
         r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
     await hass.async_block_till_done()
+    if changes:
+        return r
     assert r["type"] == "create_entry"
     return r["result"]
 
@@ -116,7 +118,7 @@ async def test_standby_while_yaml_present(hass, hass_ws_client, aioclient_mock):
     assert ir.async_get(hass).async_get_issue("ha2alexa", "yaml_still_active")
     ws = await hass_ws_client(hass)
     await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"expose": True}}})
-    assert (await ws.receive_json())["result"] == {"sync": "standby"}
+    assert (await ws.receive_json())["result"] == {"sync": "standby", "missing": []}
     assert entry.options["entities"]["switch.bomba"]["expose"] is True
     assert not aioclient_mock.mock_calls
 
@@ -150,7 +152,7 @@ async def test_edit_syncs_only_changes(hass, hass_ws_client, hass_client, hass_s
         "switch.luz_sala": {"expose": False},
         "switch.bomba": {"expose": True, "name": " Bomba d'água ", "category": "SMARTPLUG"},
         "switch.luz_sacada": {"expose": True, "name": ""}}})
-    assert (await ws.receive_json())["result"] == {"sync": "ok"}
+    assert (await ws.receive_json())["result"] == {"sync": "ok", "missing": []}
     sent = {c[2]["event"]["header"]["name"]: [e["endpointId"] for e in c[2]["event"]["payload"]["endpoints"]] for c in aioclient_mock.mock_calls}
     assert sent == {"DeleteReport": ["switch#luz_sala"], "AddOrUpdateReport": ["switch#bomba"]}
     found = await discover(await hass_client())
@@ -177,7 +179,7 @@ async def test_amazon_failure_keeps_change(hass, hass_ws_client, hass_storage, a
     await start(hass, entry)
     ws = await hass_ws_client(hass)
     await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"expose": True}}})
-    assert (await ws.receive_json())["result"] == {"sync": "failed"}
+    assert (await ws.receive_json())["result"] == {"sync": "failed", "missing": []}
     assert entry.options["entities"]["switch.bomba"] == {"expose": True}
 
 
@@ -212,14 +214,86 @@ async def test_manual_and_reconfigure(hass):
     r = await hass.config_entries.flow.async_init("ha2alexa", context={"source": "user"})
     assert r["step_id"] == "manual"
     base = {"locale": "pt-BR", "endpoint": "north_america"}
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "a"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "amzn1.a"})
     assert r["errors"] == {"base": "incomplete_credentials"}
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "a", "client_secret": "b"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "amzn1.a", "client_secret": "b"})
     entry = r["result"]
     await hass.async_block_till_done()
     r = await hass.config_entries.flow.async_init("ha2alexa", context={"source": "reconfigure", "entry_id": entry.entry_id})
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "c", "endpoint": "europe"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "amzn1.c", "endpoint": "europe"})
     assert r["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
-    assert entry.data["client_id"] == "c" and entry.data["client_secret"] == "b"
+    assert entry.data["client_id"] == "amzn1.c" and entry.data["client_secret"] == "b"
     assert entry.data["endpoint"].startswith("https://api.eu.")
+
+
+LWA = "https://api.amazon.com/auth/o2/token"
+BAD_TOKEN = {"payload": {"code": "INVALID_ACCESS_TOKEN_EXCEPTION"}}
+
+
+async def send(ws, **msg):
+    await ws.send_json_auto_id(msg)
+    return (await ws.receive_json())["result"]
+
+
+async def test_rejects_account_linking_client_id(hass):
+    r = await import_yaml(hass, client_id="https://pitangui.amazon.com/")
+    assert (r["step_id"], r["errors"]) == ("manual", {"client_id": "invalid_client_id"})
+    base = {"locale": "pt-BR", "endpoint": "north_america", "client_secret": "s"}
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "https://pitangui.amazon.com/"})
+    assert r["errors"] == {"client_id": "invalid_client_id"}
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], base | {"client_id": "amzn1.ok"})
+    # imported devices survive the correction
+    assert r["result"].options["entities"]["switch.luz_sacada"]["name"] == "Luz Sacada"
+
+
+async def test_never_authorized_asks_to_relink(hass, hass_ws_client, hass_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    del hass_storage["alexa_auth"]
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    ws, client = await hass_ws_client(hass), await hass_client()
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "needs_relink"
+    assert not aioclient_mock.mock_calls
+    assert (await send(ws, type="ha2alexa/list"))["needs_relink"] is True
+
+    aioclient_mock.post(LWA, json={"access_token": "new", "refresh_token": "r", "expires_in": 3600})
+    grant = directive("Alexa.Authorization", "AcceptGrant")
+    grant["directive"]["payload"] = {"grant": {"type": "OAuth2.AuthorizationCode", "code": "x"}, "grantee": {"type": "BearerToken", "token": "t"}}
+    assert (await client.post(URL, json=grant)).status == 200
+    assert (await send(ws, type="ha2alexa/list"))["needs_relink"] is False
+
+
+async def test_rejected_token_is_renewed_once(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=401, json=BAD_TOKEN)
+    aioclient_mock.post(LWA, json={"access_token": "new", "refresh_token": "r", "expires_in": 3600})
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    ws = await hass_ws_client(hass)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "needs_relink"
+    assert [str(c[1]) for c in aioclient_mock.mock_calls] == [EVENTS, LWA, EVENTS]
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(EVENTS, status=202)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "ok"
+    assert (await send(ws, type="ha2alexa/list"))["needs_relink"] is False
+
+
+async def test_network_error_does_not_ask_to_relink(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    hass_storage["alexa_auth"]["data"]["access_token"] = None
+    aioclient_mock.post(LWA, exc=TimeoutError)
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    ws = await hass_ws_client(hass)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "failed"
+    assert (await send(ws, type="ha2alexa/list"))["needs_relink"] is False
+
+
+async def test_missing_entity_is_reported(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=202)
+    await start(hass, entry_with({"switch.sumiu": {"expose": True}}))
+    ws = await hass_ws_client(hass)
+    r = await send(ws, type="ha2alexa/update", changes={"switch.sumiu": {"name": "X"}})
+    assert r == {"sync": "not_needed", "missing": ["switch.sumiu"]}
+    assert not aioclient_mock.mock_calls
+    r = await send(ws, type="ha2alexa/update", changes={"switch.sumiu": {"name": "Y"}, "switch.bomba": {"expose": True}})
+    assert r == {"sync": "ok", "missing": ["switch.sumiu"]}
