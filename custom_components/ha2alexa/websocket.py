@@ -76,6 +76,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             "area": area.name if area else None,
             "auxiliary": bool(reg and (reg.entity_category or reg.hidden_by)),
             "expose": bool(settings.get(CONF_EXPOSE)),
+            "refused": entity_id in config.refused,
             "name": settings.get(CONF_NAME) or "",
             "category": settings.get(CONF_CATEGORY) or "",
         }

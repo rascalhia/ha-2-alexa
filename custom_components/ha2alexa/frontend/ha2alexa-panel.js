@@ -8,7 +8,7 @@ const TEXT = {
     relink: "A Alexa ainda não autorizou os avisos automáticos. No app da Alexa, desative e ative a skill, entrando com o login do Home Assistant. Depois toque em Reenviar tudo. Isso pode esvaziar grupos e rotinas.",
     save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
     leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
-    missing: "Indisponível no Home Assistant agora", duplicate: "Nome repetido: a Alexa pode se confundir",
+    missing: "Indisponível no Home Assistant agora", refusedRow: "A Alexa recusou este dispositivo. Detalhes no log.", duplicate: "Nome repetido: a Alexa pode se confundir",
     exposeShown: (n) => `Expor ${n} desta lista`, more: (n) => `Mostrar mais (${n})`,
     resend: "Reenviar tudo", emptyExposed: "Nada exposto ainda. Abra “Todos” para escolher.", empty: "Nenhum resultado.",
     s_ok: "Salvo e enviado. Aparece no app da Alexa em instantes, sem pedir busca.", s_not_needed: "Salvo.", s_standby: "Salvo. Passa a valer quando o YAML sair.",
@@ -16,6 +16,8 @@ const TEXT = {
     s_failed: "Salvo aqui, mas a Alexa não aceitou o envio. Veja o log.", error: "Erro: ",
     s_needs_relink: "Salvo aqui, mas falta a Alexa autorizar o envio. Veja o aviso no topo.",
     notSent: (n) => `${n} não ${n === 1 ? "foi enviada" : "foram enviadas"}: indisponível no Home Assistant. Quando voltar, use Reenviar tudo.`,
+    s_refused: "Salvo aqui.", r_refused: "Nada foi aceito.",
+    refused: (n, names) => `A Alexa recusou ${n}: ${names}.`,
     r_not_needed: "Nada para enviar.", r_needs_relink: "Falta a Alexa autorizar o envio. Veja o aviso no topo.",
     r_ok: "Tudo reenviado à Alexa.", r_failed: "A Alexa não aceitou o envio. Veja o log.",
     menu: "Menu", expose: "Expor",
@@ -28,7 +30,7 @@ const TEXT = {
     relink: "Alexa has not authorized automatic updates yet. In the Alexa app, disable and enable the skill, signing in to Home Assistant. Then tap Resend all. This can empty groups and routines.",
     save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
     leaving: (n) => `${n} will leave Alexa, including groups and routines`,
-    missing: "Not available in Home Assistant right now", duplicate: "Repeated name: Alexa may get confused",
+    missing: "Not available in Home Assistant right now", refusedRow: "Alexa refused this device. Details in the log.", duplicate: "Repeated name: Alexa may get confused",
     exposeShown: (n) => `Expose ${n} from this list`, more: (n) => `Show more (${n})`,
     resend: "Resend all", emptyExposed: "Nothing exposed yet. Open “All” to choose.", empty: "No results.",
     s_ok: "Saved and sent. It shows up in the Alexa app shortly, no discovery needed.", s_not_needed: "Saved.", s_standby: "Saved. Takes effect once YAML is removed.",
@@ -36,6 +38,8 @@ const TEXT = {
     s_failed: "Saved here, but Alexa refused the update. Check the log.", error: "Error: ",
     s_needs_relink: "Saved here, but Alexa has not authorized updates yet. See the notice at the top.",
     notSent: (n) => `${n} not sent: unavailable in Home Assistant. Use Resend all once back.`,
+    s_refused: "Saved here.", r_refused: "Nothing was accepted.",
+    refused: (n, names) => `Alexa refused ${n}: ${names}.`,
     r_not_needed: "Nothing to send.", r_needs_relink: "Alexa has not authorized updates yet. See the notice at the top.",
     r_ok: "Everything was sent to Alexa again.", r_failed: "Alexa refused the update. Check the log.",
     menu: "Menu", expose: "Expose",
@@ -326,7 +330,7 @@ class HA2AlexaPanel extends HTMLElement {
       if (this._value(e).expose) names.set(alexaName(e), (names.get(alexaName(e)) || 0) + 1);
     }
     for (const [e, node] of this._warns) {
-      node.textContent = !e.available ? t.missing : names.get(alexaName(e)) > 1 ? t.duplicate : "";
+      node.textContent = !e.available ? t.missing : e.refused ? t.refusedRow : names.get(alexaName(e)) > 1 ? t.duplicate : "";
       node.hidden = !node.textContent;
     }
     const n = this._draft.size;
@@ -366,8 +370,14 @@ class HA2AlexaPanel extends HTMLElement {
 
   /* Nothing was sent for missing entities, so never answer with a plain "sent". */
   _result(prefix, sync, missing) {
-    const text = this.t[prefix + sync] || this.t.r_failed;
-    return missing.length && sync !== "standby" ? `${text} ${this.t.notSent(missing.length)}` : text;
+    const parts = [this.t[prefix + sync] || this.t.r_failed];
+    const refused = this._data.entities.filter((e) => e.refused).map((e) => e.name || e.default_name);
+    if (refused.length && (sync === "ok" || sync === "refused")) {
+      const names = refused.slice(0, 3).join(", ") + (refused.length > 3 ? "…" : "");
+      parts.push(this.t.refused(refused.length, names));
+    }
+    if (missing.length && sync !== "standby") parts.push(this.t.notSent(missing.length));
+    return parts.join(" ");
   }
 
   async _resend() {
