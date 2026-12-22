@@ -376,3 +376,16 @@ async def test_one_bad_device_does_not_block_the_others(hass, hass_ws_client, ha
     r = await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"name": "Boa"}})
     assert r["sync"] == "ok"
     assert await refused() == []
+
+
+async def test_number_without_step_is_not_offered(hass, hass_ws_client):
+    limits = {"min": 0, "max": 100}
+    hass.states.async_set("number.ok", "1", limits | {"step": 1})
+    hass.states.async_set("number.off", "1", limits | {"step": 0})
+    hass.states.async_set("number.on", "1", limits | {"step": 0})
+    await start(hass, entry_with({"number.off": {"expose": False}, "number.on": {"expose": True}}, creds=False))
+    rows = {e["entity_id"]: e for e in (await send(await hass_ws_client(hass), type="ha2alexa/list"))["entities"]}
+    assert "number.off" not in rows
+    assert rows["number.ok"]["refused"] is False
+    # still listed while exposed, so it can be switched off
+    assert (rows["number.on"]["refused"], rows["number.on"]["available"]) == (True, True)

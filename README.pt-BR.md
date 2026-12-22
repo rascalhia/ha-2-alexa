@@ -14,7 +14,7 @@ Para quem já usa (ou vai criar) a [skill própria com AWS Lambda](https://www.h
 
 ## Começando do zero
 
-Antes, você precisa da sua própria skill Smart Home e da Lambda: siga o [guia oficial](https://www.home-assistant.io/integrations/alexa.smart_home/), pulando a parte do `configuration.yaml`. Depois, nesta ordem:
+Antes, você precisa da sua própria skill Smart Home e da Lambda: o [guia de criação](docs/setup.pt-BR.md) cobre as duas, e o [código da Lambda](lambda/lambda_function.py) está neste repositório. Se você já tem as duas, nesta ordem:
 
 1. No [console de desenvolvedor da Alexa](https://developer.amazon.com/alexa/console/ask), abra sua skill, vá em **Build → Permissions** e ligue **Send Alexa Events**. O client ID (`amzn1.application-oa2-client.…`) e o secret aparecem em **Alexa Skill Messaging**. Não são os valores da vinculação de conta.
 2. Adicione a integração HA2Alexa e cole os dois.
@@ -44,8 +44,9 @@ A integração reutiliza classes internas do `alexa` do Home Assistant, que pode
 
 ## Problemas comuns
 
-- **"A Alexa ainda não autorizou os avisos automáticos"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): desative e ative a skill no app da Alexa e toque em **Reenviar tudo**.
+- **"A Alexa ainda não autorizou os avisos automáticos"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): desative e ative a skill no app da Alexa e toque em **Reenviar tudo**. Se voltar, a sua Lambda provavelmente não repassa o `AcceptGrant`: veja o [guia](docs/setup.pt-BR.md#se-algo-falhar).
 - **"Error calling LWA to get auth token"** no log: em geral, client ID ou secret errado. Copie os dois de novo, corrija em **Reconfigurar** e ative a skill outra vez. Já "Timeout calling LWA" é problema de rede.
+- **"A Alexa recusou…"**: o painel marca o dispositivo e o log mostra o que foi enviado sobre ele. Os outros não são afetados. Entidades que a Alexa nunca aceita, como um número com passo 0, ficam fora da lista.
 - **O painel continua em espera**: `alexa: smart_home:` ainda está no YAML, ou faltou reiniciar.
 
 ## Testes
