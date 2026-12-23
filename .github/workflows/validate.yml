@@ -1,5 +1,7 @@
 name: Validate
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   hacs:
     runs-on: ubuntu-latest
