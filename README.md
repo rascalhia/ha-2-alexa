@@ -2,15 +2,67 @@
 
 **English** | [Português](README.pt-BR.md)
 
-Choose from the Home Assistant UI what your self-hosted Alexa skill can see: which entities, under which name and as which type. It replaces the `alexa: smart_home:` section of `configuration.yaml`.
+[![Release](https://img.shields.io/github/v/release/rascalhia/ha-2-alexa)](https://github.com/rascalhia/ha-2-alexa/releases)
+[![Validate](https://github.com/rascalhia/ha-2-alexa/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/rascalhia/ha-2-alexa/actions/workflows/validate.yml)
+[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![License](https://img.shields.io/github/license/rascalhia/ha-2-alexa)](LICENSE)
 
-For people who have (or will create) their [own skill with AWS Lambda](https://www.home-assistant.io/integrations/alexa.smart_home/). The integration does not create the skill or the Lambda, and it is not for Home Assistant Cloud users.
+**Choose what Alexa sees in your Home Assistant from a panel, not from YAML.** Turn entities on, give them the names you say out loud, pick a type and save.
+
+![HA2Alexa panel with the exposed entities, their names in Alexa and their types](https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/panel.png)
+
+HA2Alexa replaces the `alexa: smart_home:` section of `configuration.yaml` for people who run their **own Alexa skill with AWS Lambda**. If you use Home Assistant Cloud, you do not need it.
+
+## Features
+
+- **One panel for everything:** search, filter by type and expose several entities at once.
+- **Your names and types:** "Relay living L1" becomes "Living room light", and "turn on the lights" includes it.
+- **Alexa is updated when you save**, with no device discovery.
+- **State changes are reported right away**, wherever they come from: a wall switch, an automation or Home Assistant itself.
+- **Imports your YAML**, including filters and globs, without changing the Lambda.
+- **Tells you what is wrong:** missing authorization, refused devices and repeated names.
+
+It works on the phone too:
+
+<p>
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-list.png" width="270" alt="Exposed entities on the phone">
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-edit.png" width="270" alt="Exposing a smart plug as a printer">
+</p>
+
+## How it works
+
+![Diagram: voice commands go from the Echo to Alexa, your skill, your Lambda and Home Assistant; state changes go from Home Assistant directly to Alexa](https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/how-it-works.svg)
+
+The skill and the Lambda are yours, in your own Amazon accounts. The [setup guide](docs/setup.md) shows how to create both, and the [Lambda code](lambda/lambda_function.py) is in this repository.
+
+## Requirements
+
+- Home Assistant 2026.10 or later, reachable from the internet over HTTPS
+- Your own Alexa Smart Home skill and AWS Lambda
 
 ## Installation
 
-1. HACS → menu → **Custom repositories** → paste `https://github.com/rascalhia/ha-2-alexa`, type **Integration**. Or copy `custom_components/ha2alexa` to `/config/custom_components/`.
-2. Restart Home Assistant.
-3. **Settings → Devices & services → Add integration → HA2Alexa**.
+[![Open this repository in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=rascalhia&repository=ha-2-alexa&category=integration)
+
+1. Use the button above, or in HACS open the menu → **Custom repositories**, paste `https://github.com/rascalhia/ha-2-alexa` and choose the type **Integration**.
+2. Download HA2Alexa and restart Home Assistant.
+3. Add the integration: **Settings → Devices & services → Add integration → HA2Alexa**, or
+
+   [![Add the HA2Alexa integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ha2alexa)
+
+Without HACS, copy `custom_components/ha2alexa` to `/config/custom_components/`.
+
+## Moving from YAML
+
+If your YAML has an `alexa: smart_home:` section, the integration offers to import it.
+
+<img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/import.png" width="560" alt="Import from YAML dialog, saying that 9 devices will be imported">
+
+1. When adding the integration, choose **Import from YAML**. Globs become a list of entities, with names, types and credentials.
+2. The integration stays **on standby** while the YAML section exists. Check the list in the **Alexa** panel.
+3. Remove (or comment out) only the `smart_home:` section and restart.
+
+The address (`/api/alexa/smart_home`), the device identifiers and the Alexa authorization stay the same: the Lambda does not change and nothing has to be rediscovered. To go back, restore the YAML and restart.
 
 ## Starting from scratch
 
@@ -22,14 +74,6 @@ You need your own Smart Home skill and Lambda first: the [setup guide](docs/setu
 4. Last, enable the skill in the Alexa app and sign in to Home Assistant. If it was already enabled, disable it and enable it again: Alexa only authorizes updates at that moment. This can empty groups and routines.
 
 **Tip:** sign in at step 4 with a Home Assistant user created just for Alexa, without administrator rights. Do not restrict it to the local network, since the Lambda comes from outside.
-
-## Moving from YAML
-
-1. When adding the integration, choose **Import from YAML**. Globs become a list of entities, with names, types and credentials.
-2. The integration stays **on standby** while the YAML section exists. Check the list in the **Alexa** panel.
-3. Remove (or comment out) only the `smart_home:` section and restart.
-
-The address (`/api/alexa/smart_home`), the device identifiers and the Alexa authorization stay the same: the Lambda does not change and nothing has to be rediscovered. To go back, restore the YAML and restart.
 
 ## Good to know
 
@@ -49,10 +93,12 @@ The integration reuses internal classes from Home Assistant's `alexa` integratio
 - **"Alexa refused…"**: the panel marks the device and the log shows what was sent about it. The others are not affected. Entities that Alexa never accepts, such as a number with step 0, are left out of the list.
 - **Panel stays on standby**: `alexa: smart_home:` is still in the YAML, or Home Assistant was not restarted.
 
+Still stuck? [Open an issue](https://github.com/rascalhia/ha-2-alexa/issues) with the log lines that mention `alexa`. Leave out tokens, secrets and your address.
+
 ## Tests
 
 `tests/setup.sh && pytest` (Python 3.14)
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). This project is not affiliated with Amazon or with Home Assistant.
