@@ -22,6 +22,7 @@ from homeassistant.helpers import (
 )
 
 from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE, DOMAIN, MAX_NAME_LENGTH
+from .exposure import SYNC_FAILED, SYNC_NEEDS_RELINK
 
 CATEGORIES = sorted(
     value
@@ -30,6 +31,7 @@ CATEGORIES = sorted(
 )
 
 SYNC_STANDBY = "standby"
+
 
 @callback
 def async_setup(hass: HomeAssistant) -> None:
@@ -65,10 +67,27 @@ def _has_invalid_range(entity: AlexaEntity) -> bool:
 
 
 @callback
+def _is_gone(hass: HomeAssistant, entity_id: str) -> bool:
+    """Return if Home Assistant has no trace of the entity, not even disabled."""
+    return (
+        hass.states.get(entity_id) is None
+        and er.async_get(hass).async_get(entity_id) is None
+    )
+
+
+@callback
 def _standby(hass: HomeAssistant) -> bool:
     from . import DATA_YAML_ACTIVE  # noqa: PLC0415 - avoid an import cycle
 
     return hass.data[DATA_YAML_ACTIVE]
+
+
+@callback
+def _save_entities(hass: HomeAssistant, entry, entities: dict[str, Any]) -> None:
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_ENTITIES: entities}
+    )
+    entry.runtime_data.async_load_entities(entry)
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha2alexa/list"})
@@ -120,6 +139,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
         if entity_id not in rows and entity_id not in unsupported:
             rows[entity_id] = _row(entity_id) | {
                 "available": False,
+                "gone": _is_gone(hass, entity_id),
                 "default_name": entity_id,
                 "default_category": "OTHER",
             }
@@ -153,12 +173,17 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
                 }
             )
         },
+        vol.Optional("forget", default=[]): [cv.entity_id],
     }
 )
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
-    """Save changes and push only what changed to Alexa."""
+    """Save changes and push only what changed to Alexa.
+
+    What to forget is only dropped if it is gone from Home Assistant and Alexa was
+    told about it. Otherwise it is kept and reported back.
+    """
     if (entry := _loaded_entry(hass, connection, msg)) is None:
         return
     entities = {k: dict(v) for k, v in entry.options.get(CONF_ENTITIES, {}).items()}
@@ -176,17 +201,33 @@ async def ws_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
         elif before[CONF_EXPOSE]:
             remove.append(entity_id)
 
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_ENTITIES: entities}
-    )
-    entry.runtime_data.async_load_entities(entry)
+    kept: list[str] = []
+    forgotten: dict[str, dict[str, Any]] = {}  # only those Alexa still has
+    for entity_id in msg["forget"]:
+        if entity_id not in entities:
+            continue
+        if not _is_gone(hass, entity_id):
+            kept.append(entity_id)
+            continue
+        settings = entities.pop(entity_id)
+        if settings.get(CONF_EXPOSE):
+            forgotten[entity_id] = settings
+            remove.append(entity_id)
+
+    _save_entities(hass, entry, entities)
 
     if _standby(hass):
         sync = SYNC_STANDBY
     else:
         sync = await entry.runtime_data.async_sync(upsert, remove)
+        if forgotten and sync in (SYNC_FAILED, SYNC_NEEDS_RELINK):
+            # Dropping them now would leave them in Alexa with no way to retry
+            _save_entities(
+                hass, entry, forgotten | entry.options.get(CONF_ENTITIES, {})
+            )
+            kept.extend(forgotten)
     missing = entry.runtime_data.async_missing(upsert)
-    connection.send_result(msg["id"], {"sync": sync, "missing": missing})
+    connection.send_result(msg["id"], {"sync": sync, "missing": missing, "kept": kept})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha2alexa/sync"})

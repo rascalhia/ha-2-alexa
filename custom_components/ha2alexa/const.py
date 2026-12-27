@@ -17,10 +17,13 @@ ENDPOINTS: Final = {
 DEFAULT_ENDPOINT: Final = "https://api.amazonalexa.com/v3/events"
 
 ISSUE_YAML: Final = "yaml_still_active"
+ISSUE_UPDATES: Final = "updates_stopped"
+ISSUE_REFUSED: Final = "devices_refused"
 # Every "Alexa Skill Messaging" client ID starts like this. The account linking
 # client ID, easily mistaken for it, is a web address.
 CLIENT_ID_PREFIX: Final = "amzn1."
 
 MAX_NAME_LENGTH: Final = 128
 PANEL_URL_PATH: Final = "ha2alexa"
+PANEL_LINK: Final = f"homeassistant://{PANEL_URL_PATH}"
 STATIC_URL: Final = "/ha2alexa_static"

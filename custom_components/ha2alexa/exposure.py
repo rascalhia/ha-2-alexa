@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from http import HTTPStatus
 import logging
 from typing import Any
@@ -30,17 +30,30 @@ from homeassistant.const import (
     CONF_NAME,
 )
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.entityfilter import FILTER_SCHEMA
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.json import json_dumps
+from homeassistant.util import dt as dt_util
 
-from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE
+from .const import (
+    CONF_CATEGORY,
+    CONF_ENTITIES,
+    CONF_EXPOSE,
+    DOMAIN,
+    ISSUE_REFUSED,
+    ISSUE_UPDATES,
+    PANEL_LINK,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 SYNC_CHUNK = 50
 RECOVER_INTERVAL = 300
+# Core does not tell a network failure from a refused renewal, so only a long
+# one is worth telling the user about.
+RENEWAL_GRACE = timedelta(hours=1)
+MAX_LISTED = 10
 
 SYNC_OK = "ok"
 SYNC_FAILED = "failed"
@@ -72,6 +85,8 @@ class ManagedAlexaConfig(AlexaConfig):
         self._entity_config: dict[str, dict[str, Any]] = {}
         self.refused: set[str] = set()
         self._rejected = False
+        self._reports_rejected = False
+        self._renewal_failing_since: datetime | None = None
         self._cancel_recover: CALLBACK_TYPE | None = None
         self.async_load_entities(entry)
 
@@ -131,7 +146,73 @@ class ManagedAlexaConfig(AlexaConfig):
     def async_deinitialize(self) -> None:
         """Stop the pending retry."""
         self._async_cancel_recover()
+        for issue_id in (ISSUE_UPDATES, ISSUE_REFUSED):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
         super().async_deinitialize()
+
+    async def async_get_access_token(self) -> str | None:
+        """Get an access token, keeping track of how long renewals have failed."""
+        token = await super().async_get_access_token()
+        if token:
+            self._renewal_failing_since = None
+        elif self._has_authorization and not self._renewal_failing_since:
+            self._renewal_failing_since = dt_util.utcnow()
+        self._async_update_updates_issue()
+        return token
+
+    @callback
+    def _async_note_accepted(self) -> None:
+        """Remember that Alexa takes the authorization."""
+        self._rejected = self._reports_rejected = False
+        self._async_update_updates_issue()
+
+    @callback
+    def _async_update_updates_issue(self) -> None:
+        """Warn outside the panel when Alexa stops accepting updates.
+
+        Never having been authorized is part of the setup, which the panel covers.
+        """
+        since = self._renewal_failing_since
+        if self._has_authorization and (
+            self._rejected
+            or self._reports_rejected
+            or (since and dt_util.utcnow() - since >= RENEWAL_GRACE)
+        ):
+            self._async_create_issue(ISSUE_UPDATES)
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_UPDATES)
+
+    @callback
+    def _async_update_refused_issue(self) -> None:
+        """Warn outside the panel about the devices Alexa refuses."""
+        if not self.refused:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_REFUSED)
+            return
+        lines = []
+        for entity_id in sorted(self.refused):
+            state = self.hass.states.get(entity_id)
+            name = self._entity_config.get(entity_id, {}).get(CONF_NAME) or (
+                state.name if state else entity_id
+            )
+            lines.append(f"- {name} (`{entity_id}`)")
+        if len(lines) > MAX_LISTED:
+            lines[MAX_LISTED:] = [f"- … (+{len(lines) - MAX_LISTED})"]
+        self._async_create_issue(ISSUE_REFUSED, {"devices": "\n".join(lines)})
+
+    @callback
+    def _async_create_issue(
+        self, issue_id: str, placeholders: dict[str, str] | None = None
+    ) -> None:
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            learn_more_url=PANEL_LINK,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=issue_id,
+            translation_placeholders=placeholders,
+        )
 
     async def set_authorized(self, authorized: bool) -> None:
         """Pause or resume state reports.
@@ -140,6 +221,10 @@ class ManagedAlexaConfig(AlexaConfig):
         and only resumes when Alexa happens to send a request. As long as the
         authorization is still there, try to resume without waiting for that.
         """
+        if not authorized and self._auth and self._auth.is_token_valid():
+            # Core gives up here only after Alexa refused a token just renewed
+            self._reports_rejected = True
+            self._async_update_updates_issue()
         await super().set_authorized(authorized)
         if authorized:
             self._async_cancel_recover()
@@ -168,7 +253,8 @@ class ManagedAlexaConfig(AlexaConfig):
         """Accept the authorization Alexa sends when the skill is linked."""
         token = await super().async_accept_grant(code)
         if token:
-            self._rejected = False
+            self._renewal_failing_since = None
+            self._async_note_accepted()
         return token
 
     @callback
@@ -185,12 +271,14 @@ class ManagedAlexaConfig(AlexaConfig):
         if not self.can_sync:
             return SYNC_UNAVAILABLE
         result = await self._async_send(upsert, remove)
+        self._async_update_refused_issue()
         if result in (SYNC_OK, SYNC_REFUSED):  # either way, the token is good
-            self._rejected = False
+            self._async_note_accepted()
             if not self.authorized:
                 await self.set_authorized(True)
         elif result == SYNC_NEEDS_RELINK:
             self._rejected = True
+            self._async_update_updates_issue()
         return result
 
     async def _async_send(self, upsert: list[str], remove: list[str]) -> str:
