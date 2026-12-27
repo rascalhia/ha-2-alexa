@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1004 230" role="img" aria-label="Como um comando de voz chega ao Home Assistant e como as mudanças voltam" font-family="-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif" text-anchor="middle">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#0b7285"/></marker><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#c2570c"/></marker></defs>
+<rect x="1" y="1" width="1002" height="228" rx="14" fill="#fff" stroke="#d0d7de"/>
+<text x="502" y="42" font-size="15" fill="#0b7285">comandos de voz</text>
+<rect x="20" y="70" width="164" height="72" rx="10" fill="#eef6f8" stroke="#0b7285"/><text x="102.0" y="102" font-size="17" font-weight="600" fill="#12343b">Echo</text><text x="102.0" y="124" font-size="13" fill="#48626a">“Acenda a luz”</text>
+<path d="M187 106H217" stroke="#0b7285" stroke-width="2" marker-end="url(#a)"/>
+<rect x="220" y="70" width="164" height="72" rx="10" fill="#eef6f8" stroke="#0b7285"/><text x="302.0" y="102" font-size="17" font-weight="600" fill="#12343b">Alexa</text><text x="302.0" y="124" font-size="13" fill="#48626a">Amazon</text>
+<path d="M387 106H417" stroke="#0b7285" stroke-width="2" marker-end="url(#a)"/>
+<rect x="420" y="70" width="164" height="72" rx="10" fill="#eef6f8" stroke="#0b7285"/><text x="502.0" y="102" font-size="17" font-weight="600" fill="#12343b">Sua skill</text><text x="502.0" y="124" font-size="13" fill="#48626a">Smart Home</text>
+<path d="M587 106H617" stroke="#0b7285" stroke-width="2" marker-end="url(#a)"/>
+<rect x="620" y="70" width="164" height="72" rx="10" fill="#eef6f8" stroke="#0b7285"/><text x="702.0" y="102" font-size="17" font-weight="600" fill="#12343b">Sua Lambda</text><text x="702.0" y="124" font-size="13" fill="#48626a">AWS</text>
+<path d="M787 106H817" stroke="#0b7285" stroke-width="2" marker-end="url(#a)"/>
+<rect x="820" y="70" width="164" height="72" rx="10" fill="#0b7285" stroke="#0b7285"/><text x="902.0" y="102" font-size="17" font-weight="600" fill="#fff">Home Assistant</text><text x="902.0" y="124" font-size="13" fill="#e3f4f7">HA2Alexa</text>
+<path d="M902.0 144V178H302.0V147" fill="none" stroke="#c2570c" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#b)"/><text x="602.0" y="203" font-size="15" fill="#c2570c">mudanças de estado e de dispositivos, direto para a Alexa</text></svg>
