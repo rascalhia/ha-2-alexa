@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import logging
 from pathlib import Path
 
@@ -15,7 +14,6 @@ from homeassistant.helpers import (
     entity_registry as er,
     issue_registry as ir,
 )
-from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.hass_dict import HassKey
 
@@ -76,6 +74,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HA2AlexaConfigEntry) -> 
             hass.http.register_view(ManagedSmartHomeView())
             hass.data[DATA_VIEW_REGISTERED] = True
         alexa_config.async_update_refused_issue()
+        alexa_config.async_schedule_retry()
         if alexa_config.can_sync:
             try:
                 if alexa_config.should_report_state:
@@ -113,15 +112,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: HA2AlexaConfigEntry) -> 
             entry, options={**entry.options, CONF_ENTITIES: entities}
         )
         alexa_config.async_load_entities(entry)
-        if not exposed or hass.data[DATA_YAML_ACTIVE]:
-            return
-
-        async def _sync(_: datetime) -> None:
+        if exposed:
             # Alexa derives the device id from entity_id, so this is a swap
-            await alexa_config.async_sync([new_id], [old_id])
-
-        # The new state only shows up a moment after the registry change
-        entry.async_on_unload(async_call_later(hass, RENAME_SYNC_DELAY, _sync))
+            alexa_config.async_queue([old_id, new_id])
+            if not hass.data[DATA_YAML_ACTIVE]:
+                # The new state only shows up a moment after the registry change
+                alexa_config.async_schedule_retry(RENAME_SYNC_DELAY)
 
     entry.async_on_unload(
         hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, _entity_renamed)

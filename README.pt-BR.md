@@ -80,6 +80,7 @@ Antes, você precisa da sua própria skill Smart Home e da Lambda: o [guia de cr
 - Com client ID e secret, as mudanças vão para a Alexa ao salvar, e "descobrir dispositivos" não acha nada novo porque o dispositivo já está lá. Sem eles, diga "Alexa, descobrir dispositivos".
 - Desligar um dispositivo no painel o remove da Alexa, inclusive de grupos e rotinas.
 - Uma entidade apagada do Home Assistant vai para a aba **Não encontrados**. **Esquecer** a tira da lista e da Alexa ao salvar. Nada é esquecido sozinho.
+- Se a Alexa não puder ser alcançada, a mudança fica guardada e é reenviada sozinha, mesmo depois de reiniciar.
 - Não há globs: uma entidade nova precisa ser ligada no painel.
 - O tipo muda como a Alexa apresenta e agrupa o dispositivo, não o que ele sabe fazer.
 - Renomear um `entity_id` mantém nome e tipo, mas a Alexa o trata como dispositivo novo.

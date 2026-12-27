@@ -80,6 +80,7 @@ You need your own Smart Home skill and Lambda first: the [setup guide](docs/setu
 - With a client ID and secret, changes are sent to Alexa when you save, and "discover devices" finds nothing new because the device is already there. Without them, say "Alexa, discover devices".
 - Turning a device off in the panel removes it from Alexa, including from groups and routines.
 - An entity deleted from Home Assistant goes to the **Not found** tab. **Forget** removes it from the list and from Alexa when you save. Nothing is forgotten by itself.
+- If Alexa cannot be reached, the change is kept and sent again by itself, even after a restart.
 - There are no globs: a new entity has to be turned on in the panel.
 - The type changes how Alexa presents and groups a device, not what it can do.
 - Renaming an `entity_id` keeps the name and type, but Alexa treats it as a new device.

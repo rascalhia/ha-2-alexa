@@ -7,6 +7,7 @@ const TEXT = {
     nosync: "Avisos automáticos inativos. Depois de salvar, diga “Alexa, descobrir dispositivos”.",
     relink: "A Alexa ainda não autorizou os avisos automáticos. No app da Alexa, desative e ative a skill, entrando com o login do Home Assistant. Depois toque em Reenviar tudo. Isso pode esvaziar grupos e rotinas. Se o aviso continuar, a sua Lambda pode não estar repassando a autorização: veja o guia da Lambda no repositório do HA2Alexa.",
     stopped: "A Alexa parou de aceitar os avisos. Toque em Reenviar tudo. Se falhar, veja o que fazer em Configurações → Reparos.",
+    pending: (n) => `${n} ${n === 1 ? "mudança ainda não chegou" : "mudanças ainda não chegaram"} à Alexa. A integração vai tentar de novo sozinha.`,
     save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
     leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
     missing: "Indisponível no Home Assistant agora", refusedRow: "A Alexa recusou este dispositivo. Detalhes no log.", duplicate: "Nome repetido: a Alexa pode se confundir",
@@ -14,13 +15,13 @@ const TEXT = {
     resend: "Reenviar tudo", emptyExposed: "Nada exposto ainda. Abra “Todos” para escolher.", empty: "Nenhum resultado.",
     s_ok: "Salvo e enviado. Aparece no app da Alexa em instantes, sem pedir busca.", s_not_needed: "Salvo.", s_standby: "Salvo. Passa a valer quando o YAML sair.",
     s_unavailable: "Salvo. Diga “Alexa, descobrir dispositivos”.",
-    s_failed: "Salvo aqui, mas a Alexa não aceitou o envio. Veja o log.", error: "Erro: ",
+    s_failed: "Salvo aqui. Ainda não chegou à Alexa, e a integração vai tentar de novo sozinha.", error: "Erro: ",
     s_needs_relink: "Salvo aqui, mas falta a Alexa autorizar o envio. Veja o aviso no topo.",
-    notSent: (n) => `${n} não ${n === 1 ? "foi enviada" : "foram enviadas"}: indisponível no Home Assistant. Quando voltar, use Reenviar tudo.`,
+    notSent: (n) => `${n} não ${n === 1 ? "foi enviada" : "foram enviadas"}: indisponível no Home Assistant. Será enviada quando voltar.`,
     s_refused: "Salvo aqui.", r_refused: "Nada foi aceito.",
     refused: (n, names) => `A Alexa recusou ${n}: ${names}.`,
     r_not_needed: "Nada para enviar.", r_needs_relink: "Falta a Alexa autorizar o envio. Veja o aviso no topo.",
-    r_ok: "Tudo reenviado à Alexa.", r_failed: "A Alexa não aceitou o envio. Veja o log.",
+    r_ok: "Tudo reenviado à Alexa.", r_failed: "O envio falhou. A integração vai tentar de novo sozinha. Detalhes no log.",
     menu: "Menu", gone: "Não encontrados", goneRow: "Não encontrado no Home Assistant. Se foi apagado, você pode esquecê-lo.", forget: "Esquecer", undo: "Desfazer",
     forgetShown: (n) => `Esquecer ${n} desta lista`, forgetRow: "Será esquecido ao salvar, com o nome e o tipo.",
     forgetting: (n) => `${n} ${n === 1 ? "será esquecido" : "serão esquecidos"}, com nome e tipo`,
@@ -34,6 +35,7 @@ const TEXT = {
     nosync: "Automatic updates are off. After saving, say “Alexa, discover devices”.",
     relink: "Alexa has not authorized automatic updates yet. In the Alexa app, disable and enable the skill, signing in to Home Assistant. Then tap Resend all. This can empty groups and routines. If this notice stays, your Lambda may not be forwarding the authorization: see the Lambda guide in the HA2Alexa repository.",
     stopped: "Alexa stopped accepting updates. Tap Resend all. If it fails, see what to do in Settings → Repairs.",
+    pending: (n) => `${n} ${n === 1 ? "change has" : "changes have"} not reached Alexa yet. It will be tried again automatically.`,
     save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
     leaving: (n) => `${n} will leave Alexa, including groups and routines`,
     missing: "Not available in Home Assistant right now", refusedRow: "Alexa refused this device. Details in the log.", duplicate: "Repeated name: Alexa may get confused",
@@ -41,13 +43,13 @@ const TEXT = {
     resend: "Resend all", emptyExposed: "Nothing exposed yet. Open “All” to choose.", empty: "No results.",
     s_ok: "Saved and sent. It shows up in the Alexa app shortly, no discovery needed.", s_not_needed: "Saved.", s_standby: "Saved. Takes effect once YAML is removed.",
     s_unavailable: "Saved. Say “Alexa, discover devices”.",
-    s_failed: "Saved here, but Alexa refused the update. Check the log.", error: "Error: ",
+    s_failed: "Saved here. It has not reached Alexa yet and will be sent again automatically.", error: "Error: ",
     s_needs_relink: "Saved here, but Alexa has not authorized updates yet. See the notice at the top.",
-    notSent: (n) => `${n} not sent: unavailable in Home Assistant. Use Resend all once back.`,
+    notSent: (n) => `${n} not sent: unavailable in Home Assistant. It will be sent once back.`,
     s_refused: "Saved here.", r_refused: "Nothing was accepted.",
     refused: (n, names) => `Alexa refused ${n}: ${names}.`,
     r_not_needed: "Nothing to send.", r_needs_relink: "Alexa has not authorized updates yet. See the notice at the top.",
-    r_ok: "Everything was sent to Alexa again.", r_failed: "Alexa refused the update. Check the log.",
+    r_ok: "Everything was sent to Alexa again.", r_failed: "Sending failed. It will be tried again automatically. Details in the log.",
     menu: "Menu", gone: "Not found", goneRow: "Not found in Home Assistant. If it was deleted, you can forget it.", forget: "Forget", undo: "Undo",
     forgetShown: (n) => `Forget ${n} from this list`, forgetRow: "Will be forgotten when you save, with its name and type.",
     forgetting: (n) => `${n} will be forgotten, with name and type`,
@@ -211,10 +213,10 @@ class HA2AlexaPanel extends HTMLElement {
     } catch (err) {
       return this._toast(this.t.error + (err.message || err));
     }
-    const { standby, can_sync, needs_relink, updates_stopped, entities, categories } = this._data;
+    const { standby, can_sync, needs_relink, updates_stopped, pending, entities, categories } = this._data;
     this._byId = new Map(entities.map((e) => [e.entity_id, e]));
-    this.$note.hidden = !standby && can_sync && !needs_relink && !updates_stopped;
-    this.$note.textContent = standby ? this.t.standby : needs_relink ? this.t.relink : updates_stopped ? this.t.stopped : this.t.nosync;
+    this.$note.hidden = !standby && can_sync && !needs_relink && !updates_stopped && !pending;
+    this.$note.textContent = standby ? this.t.standby : needs_relink ? this.t.relink : updates_stopped ? this.t.stopped : !can_sync ? this.t.nosync : this.t.pending(pending);
     this.$resend.hidden = standby || !can_sync;
     this._types = categories.map((c) => [c, this._typeLabel(c)]).sort((a, b) => a[1].localeCompare(b[1]));
     // The backend sorts by name; keep that, with the usual voice targets first

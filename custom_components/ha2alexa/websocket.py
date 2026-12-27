@@ -22,7 +22,6 @@ from homeassistant.helpers import (
 )
 
 from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE, DOMAIN, MAX_NAME_LENGTH
-from .exposure import SYNC_FAILED, SYNC_NEEDS_RELINK
 
 CATEGORIES = sorted(
     value
@@ -87,14 +86,6 @@ def _standby(hass: HomeAssistant) -> bool:
     return hass.data[DATA_YAML_ACTIVE]
 
 
-@callback
-def _save_entities(hass: HomeAssistant, entry, entities: dict[str, Any]) -> None:
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_ENTITIES: entities}
-    )
-    entry.runtime_data.async_load_entities(entry)
-
-
 @websocket_api.websocket_command({vol.Required("type"): "ha2alexa/list"})
 @websocket_api.require_admin
 @callback
@@ -156,6 +147,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             "can_sync": config.can_sync,
             "needs_relink": config.needs_relink,
             "updates_stopped": config.updates_stopped,
+            "pending": config.pending_count,
             "has_credentials": config.supports_auth,
             "categories": CATEGORIES,
             "entities": sorted(
@@ -187,14 +179,13 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
 async def ws_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Save changes and push only what changed to Alexa.
 
-    What to forget is only dropped if it is gone from Home Assistant and Alexa was
-    told about it. Otherwise it is kept and reported back.
+    What to forget is only dropped if it is gone from Home Assistant. Otherwise it
+    is kept and reported back.
     """
     if (entry := _loaded_entry(hass, connection, msg)) is None:
         return
     entities = {k: dict(v) for k, v in entry.options.get(CONF_ENTITIES, {}).items()}
-    upsert: list[str] = []
-    remove: list[str] = []
+    changed: list[str] = []
 
     for entity_id, change in msg["changes"].items():
         before = entities.get(entity_id, {CONF_EXPOSE: False})
@@ -202,37 +193,30 @@ async def ws_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
         if after == before:
             continue
         entities[entity_id] = after
-        if after[CONF_EXPOSE]:
-            upsert.append(entity_id)
-        elif before[CONF_EXPOSE]:
-            remove.append(entity_id)
+        if after[CONF_EXPOSE] or before[CONF_EXPOSE]:
+            changed.append(entity_id)
 
     kept: list[str] = []
-    forgotten: dict[str, dict[str, Any]] = {}  # only those Alexa still has
     for entity_id in msg["forget"]:
         if entity_id not in entities:
             continue
         if not _is_gone(hass, entity_id):
             kept.append(entity_id)
-            continue
-        settings = entities.pop(entity_id)
-        if settings.get(CONF_EXPOSE):
-            forgotten[entity_id] = settings
-            remove.append(entity_id)
+        elif entities.pop(entity_id).get(CONF_EXPOSE):
+            changed.append(entity_id)
 
-    _save_entities(hass, entry, entities)
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_ENTITIES: entities}
+    )
+    config = entry.runtime_data
+    config.async_load_entities(entry)
 
     if _standby(hass):
+        config.async_queue(changed)  # sent once YAML is out of the way
         sync = SYNC_STANDBY
     else:
-        sync = await entry.runtime_data.async_sync(upsert, remove)
-        if forgotten and sync in (SYNC_FAILED, SYNC_NEEDS_RELINK):
-            # Dropping them now would leave them in Alexa with no way to retry
-            _save_entities(
-                hass, entry, forgotten | entry.options.get(CONF_ENTITIES, {})
-            )
-            kept.extend(forgotten)
-    missing = entry.runtime_data.async_missing(upsert)
+        sync = await config.async_sync(changed)
+    missing = config.async_missing([e for e in changed if config.should_expose(e)])
     connection.send_result(msg["id"], {"sync": sync, "missing": missing, "kept": kept})
 
 
@@ -245,7 +229,7 @@ async def ws_sync(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
         return
     config = entry.runtime_data
     exposed = config.exposed_entity_ids
-    sync = SYNC_STANDBY if _standby(hass) else await config.async_sync(exposed, [])
+    sync = SYNC_STANDBY if _standby(hass) else await config.async_sync(exposed)
     connection.send_result(
         msg["id"], {"sync": sync, "missing": config.async_missing(exposed)}
     )

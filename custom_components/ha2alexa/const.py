@@ -10,6 +10,8 @@ CONF_EXPOSE: Final = "expose"
 CONF_CATEGORY: Final = "category"
 # config_entry.options[CONF_REFUSED] = entity ids Alexa refused, kept over restarts
 CONF_REFUSED: Final = "refused"
+# config_entry.options[CONF_PENDING] = entity ids whose change Alexa has not confirmed
+CONF_PENDING: Final = "pending"
 
 ENDPOINTS: Final = {
     "https://api.amazonalexa.com/v3/events": "north_america",

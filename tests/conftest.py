@@ -3,5 +3,8 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _custom(enable_custom_integrations):
-    return
+async def _custom(hass, enable_custom_integrations):
+    yield
+    # Stop the retries a failed update leaves scheduled
+    for entry in hass.config_entries.async_loaded_entries("ha2alexa"):
+        await hass.config_entries.async_unload(entry.entry_id)
