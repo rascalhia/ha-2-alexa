@@ -8,6 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 
 from homeassistant.components import alexa
+from homeassistant.core import CoreState
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -496,3 +497,63 @@ async def test_forget_is_kept_when_alexa_was_not_told(hass, hass_ws_client, hass
     assert r == {"sync": "failed", "missing": [], "kept": ["switch.apagado"]}
     assert entry.options["entities"] == {"switch.apagado": {"expose": True, "name": "A"}}
     assert entry.runtime_data.should_expose("switch.apagado")
+
+
+async def test_nothing_is_gone_while_starting(hass, hass_ws_client):
+    """YAML entities without a unique ID only show up late in the startup."""
+    entry = entry_with({"input_boolean.from_yaml": {"expose": True, "name": "Modo"}}, creds=False)
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+
+    async def gone():
+        rows = (await send(ws, type="ha2alexa/list"))["entities"]
+        return next(e["gone"] for e in rows if e["entity_id"] == "input_boolean.from_yaml")
+
+    hass.set_state(CoreState.starting)
+    assert await gone() is False
+    r = await send(ws, type="ha2alexa/update", changes={}, forget=["input_boolean.from_yaml"])
+    assert r["kept"] == ["input_boolean.from_yaml"]
+    assert entry.options["entities"]["input_boolean.from_yaml"]["name"] == "Modo"
+    hass.set_state(CoreState.running)
+    assert await gone() is True
+
+
+async def test_refusal_outlives_a_failed_resend_and_a_restart(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=400, json={"payload": {"code": "INVALID_REQUEST_EXCEPTION"}})
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "refused"
+    assert issue(hass, "devices_refused")
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "failed"
+    assert issue(hass, "devices_refused")
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert issue(hass, "devices_refused")
+
+    # switched off, there is nothing left to warn about, even while offline
+    await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    assert not issue(hass, "devices_refused")
+    assert entry.options["refused"] == []
+
+
+async def test_panel_agrees_with_the_repair(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    assert (await send(ws, type="ha2alexa/list"))["updates_stopped"] is False
+    await entry.runtime_data.set_authorized(False)  # what core does after a refusal
+    assert issue(hass, "updates_stopped")
+    r = await send(ws, type="ha2alexa/list")
+    assert (r["updates_stopped"], r["needs_relink"]) == (True, False)
+    aioclient_mock.post(EVENTS, status=202)
+    await send(ws, type="ha2alexa/sync")
+    assert not issue(hass, "updates_stopped")
+    assert (await send(ws, type="ha2alexa/list"))["updates_stopped"] is False
+    assert await hass.config_entries.async_unload(entry.entry_id)

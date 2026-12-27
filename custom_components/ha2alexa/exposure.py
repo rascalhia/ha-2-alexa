@@ -40,6 +40,7 @@ from .const import (
     CONF_CATEGORY,
     CONF_ENTITIES,
     CONF_EXPOSE,
+    CONF_REFUSED,
     DOMAIN,
     ISSUE_REFUSED,
     ISSUE_UPDATES,
@@ -81,9 +82,10 @@ class ManagedAlexaConfig(AlexaConfig):
                 CONF_FILTER: FILTER_SCHEMA({}),
             },
         )
+        self._entry = entry
         self._entities: dict[str, dict[str, Any]] = {}
         self._entity_config: dict[str, dict[str, Any]] = {}
-        self.refused: set[str] = set()
+        self.refused: set[str] = set(entry.options.get(CONF_REFUSED, []))
         self._rejected = False
         self._reports_rejected = False
         self._renewal_failing_since: datetime | None = None
@@ -104,6 +106,7 @@ class ManagedAlexaConfig(AlexaConfig):
             if description := settings.get(CONF_DESCRIPTION):
                 conf[CONF_DESCRIPTION] = description
             self._entity_config[entity_id] = conf
+        self.refused.intersection_update(self.exposed_entity_ids)
 
     @property
     def entity_config(self) -> dict[str, Any]:
@@ -166,24 +169,29 @@ class ManagedAlexaConfig(AlexaConfig):
         self._rejected = self._reports_rejected = False
         self._async_update_updates_issue()
 
-    @callback
-    def _async_update_updates_issue(self) -> None:
-        """Warn outside the panel when Alexa stops accepting updates.
+    @property
+    def updates_stopped(self) -> bool:
+        """Return if Alexa stopped accepting updates that it used to accept.
 
         Never having been authorized is part of the setup, which the panel covers.
         """
         since = self._renewal_failing_since
-        if self._has_authorization and (
+        return self._has_authorization and bool(
             self._rejected
             or self._reports_rejected
             or (since and dt_util.utcnow() - since >= RENEWAL_GRACE)
-        ):
+        )
+
+    @callback
+    def _async_update_updates_issue(self) -> None:
+        """Warn outside the panel when Alexa stops accepting updates."""
+        if self.updates_stopped:
             self._async_create_issue(ISSUE_UPDATES)
         else:
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_UPDATES)
 
     @callback
-    def _async_update_refused_issue(self) -> None:
+    def async_update_refused_issue(self) -> None:
         """Warn outside the panel about the devices Alexa refuses."""
         if not self.refused:
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_REFUSED)
@@ -271,7 +279,11 @@ class ManagedAlexaConfig(AlexaConfig):
         if not self.can_sync:
             return SYNC_UNAVAILABLE
         result = await self._async_send(upsert, remove)
-        self._async_update_refused_issue()
+        if (refused := sorted(self.refused)) != self._entry.options.get(CONF_REFUSED, []):
+            self.hass.config_entries.async_update_entry(
+                self._entry, options={**self._entry.options, CONF_REFUSED: refused}
+            )
+        self.async_update_refused_issue()
         if result in (SYNC_OK, SYNC_REFUSED):  # either way, the token is good
             self._async_note_accepted()
             if not self.authorized:
@@ -282,7 +294,6 @@ class ManagedAlexaConfig(AlexaConfig):
         return result
 
     async def _async_send(self, upsert: list[str], remove: list[str]) -> str:
-        self.refused.difference_update(upsert, remove)
         results = set()
         try:
             for send, ids in (
@@ -312,6 +323,7 @@ class ManagedAlexaConfig(AlexaConfig):
                 return self._async_no_token_reason()
             response = await send(self.hass, self, ids)
             if response.status == HTTPStatus.ACCEPTED:
+                self.refused.difference_update(ids)
                 return SYNC_OK
             error = await response.text()
             if INVALID_TOKEN not in error or last_try:

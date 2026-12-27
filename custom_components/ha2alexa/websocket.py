@@ -13,7 +13,7 @@ from homeassistant.components.alexa.entities import (
     async_get_entities,
 )
 from homeassistant.const import CONF_NAME
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.helpers import (
     area_registry as ar,
     config_validation as cv,
@@ -68,9 +68,14 @@ def _has_invalid_range(entity: AlexaEntity) -> bool:
 
 @callback
 def _is_gone(hass: HomeAssistant, entity_id: str) -> bool:
-    """Return if Home Assistant has no trace of the entity, not even disabled."""
+    """Return if Home Assistant has no trace of the entity, not even disabled.
+
+    Entities without a unique ID, such as those from YAML, are only known once
+    their integration has loaded, so nothing is gone while still starting.
+    """
     return (
-        hass.states.get(entity_id) is None
+        hass.state is CoreState.running
+        and hass.states.get(entity_id) is None
         and er.async_get(hass).async_get(entity_id) is None
     )
 
@@ -150,6 +155,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             "standby": _standby(hass),
             "can_sync": config.can_sync,
             "needs_relink": config.needs_relink,
+            "updates_stopped": config.updates_stopped,
             "has_credentials": config.supports_auth,
             "categories": CATEGORIES,
             "entities": sorted(

@@ -6,6 +6,7 @@ const TEXT = {
     standby: "Em espera: o YAML ainda responde à Alexa. Confira a lista, remova a seção smart_home: do YAML e reinicie o Home Assistant.",
     nosync: "Avisos automáticos inativos. Depois de salvar, diga “Alexa, descobrir dispositivos”.",
     relink: "A Alexa ainda não autorizou os avisos automáticos. No app da Alexa, desative e ative a skill, entrando com o login do Home Assistant. Depois toque em Reenviar tudo. Isso pode esvaziar grupos e rotinas. Se o aviso continuar, a sua Lambda pode não estar repassando a autorização: veja o guia da Lambda no repositório do HA2Alexa.",
+    stopped: "A Alexa parou de aceitar os avisos. Toque em Reenviar tudo. Se falhar, veja o que fazer em Configurações → Reparos.",
     save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
     leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
     missing: "Indisponível no Home Assistant agora", refusedRow: "A Alexa recusou este dispositivo. Detalhes no log.", duplicate: "Nome repetido: a Alexa pode se confundir",
@@ -32,6 +33,7 @@ const TEXT = {
     standby: "On standby: YAML still answers Alexa. Check the list, remove the smart_home: section from YAML and restart Home Assistant.",
     nosync: "Automatic updates are off. After saving, say “Alexa, discover devices”.",
     relink: "Alexa has not authorized automatic updates yet. In the Alexa app, disable and enable the skill, signing in to Home Assistant. Then tap Resend all. This can empty groups and routines. If this notice stays, your Lambda may not be forwarding the authorization: see the Lambda guide in the HA2Alexa repository.",
+    stopped: "Alexa stopped accepting updates. Tap Resend all. If it fails, see what to do in Settings → Repairs.",
     save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
     leaving: (n) => `${n} will leave Alexa, including groups and routines`,
     missing: "Not available in Home Assistant right now", refusedRow: "Alexa refused this device. Details in the log.", duplicate: "Repeated name: Alexa may get confused",
@@ -209,10 +211,10 @@ class HA2AlexaPanel extends HTMLElement {
     } catch (err) {
       return this._toast(this.t.error + (err.message || err));
     }
-    const { standby, can_sync, needs_relink, entities, categories } = this._data;
+    const { standby, can_sync, needs_relink, updates_stopped, entities, categories } = this._data;
     this._byId = new Map(entities.map((e) => [e.entity_id, e]));
-    this.$note.hidden = !standby && can_sync && !needs_relink;
-    this.$note.textContent = standby ? this.t.standby : needs_relink ? this.t.relink : this.t.nosync;
+    this.$note.hidden = !standby && can_sync && !needs_relink && !updates_stopped;
+    this.$note.textContent = standby ? this.t.standby : needs_relink ? this.t.relink : updates_stopped ? this.t.stopped : this.t.nosync;
     this.$resend.hidden = standby || !can_sync;
     this._types = categories.map((c) => [c, this._typeLabel(c)]).sort((a, b) => a[1].localeCompare(b[1]));
     // The backend sorts by name; keep that, with the usual voice targets first
@@ -340,9 +342,10 @@ class HA2AlexaPanel extends HTMLElement {
       row.append(el("div", { className: "edit" }, name, type), warn);
     }
     if (e.gone) {
-      const button = el("button", { textContent: v.forget ? t.undo : t.forget, onclick: () => {
+      const button = el("button", { id: "f-" + e.entity_id, textContent: v.forget ? t.undo : t.forget, onclick: () => {
         this._forget(e, !v.forget);
         this._render();
+        this.shadowRoot.getElementById("f-" + e.entity_id)?.focus();
       } });
       button.setAttribute("aria-label", `${button.textContent}: ${e.name || e.default_name}`);
       row.append(el("div", { className: "gone" }, el("span", { textContent: v.forget ? t.forgetRow : t.goneRow }), button));

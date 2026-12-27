@@ -75,6 +75,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: HA2AlexaConfigEntry) -> 
         if not hass.data.get(DATA_VIEW_REGISTERED):
             hass.http.register_view(ManagedSmartHomeView())
             hass.data[DATA_VIEW_REGISTERED] = True
+        alexa_config.async_update_refused_issue()
         if alexa_config.can_sync:
             try:
                 if alexa_config.should_report_state:

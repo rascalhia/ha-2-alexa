@@ -8,6 +8,8 @@ DOMAIN: Final = "ha2alexa"
 CONF_ENTITIES: Final = "entities"
 CONF_EXPOSE: Final = "expose"
 CONF_CATEGORY: Final = "category"
+# config_entry.options[CONF_REFUSED] = entity ids Alexa refused, kept over restarts
+CONF_REFUSED: Final = "refused"
 
 ENDPOINTS: Final = {
     "https://api.amazonalexa.com/v3/events": "north_america",
