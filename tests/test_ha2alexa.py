@@ -1,5 +1,6 @@
 """Tests against real Home Assistant, with Amazon's servers mocked."""
 
+import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -7,7 +8,9 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 
+from custom_components.ha2alexa import DATA_VIEW_REGISTERED, DATA_YAML_ACTIVE
 from homeassistant.components import alexa
+from homeassistant.core import CoreState
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -120,7 +123,7 @@ async def test_standby_while_yaml_present(hass, hass_ws_client, aioclient_mock):
     assert ir.async_get(hass).async_get_issue("ha2alexa", "yaml_still_active")
     ws = await hass_ws_client(hass)
     await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"expose": True}}})
-    assert (await ws.receive_json())["result"] == {"sync": "standby", "missing": []}
+    assert (await ws.receive_json())["result"] == {"sync": "standby", "missing": [], "kept": []}
     assert entry.options["entities"]["switch.bomba"]["expose"] is True
     assert not aioclient_mock.mock_calls
 
@@ -154,7 +157,7 @@ async def test_edit_syncs_only_changes(hass, hass_ws_client, hass_client, hass_s
         "switch.luz_sala": {"expose": False},
         "switch.bomba": {"expose": True, "name": " Bomba d'água ", "category": "SMARTPLUG"},
         "switch.luz_sacada": {"expose": True, "name": ""}}})
-    assert (await ws.receive_json())["result"] == {"sync": "ok", "missing": []}
+    assert (await ws.receive_json())["result"] == {"sync": "ok", "missing": [], "kept": []}
     sent = {c[2]["event"]["header"]["name"]: [e["endpointId"] for e in c[2]["event"]["payload"]["endpoints"]] for c in aioclient_mock.mock_calls}
     assert sent == {"DeleteReport": ["switch#luz_sala"], "AddOrUpdateReport": ["switch#bomba"]}
     found = await discover(await hass_client())
@@ -181,7 +184,7 @@ async def test_amazon_failure_keeps_change(hass, hass_ws_client, hass_storage, a
     await start(hass, entry)
     ws = await hass_ws_client(hass)
     await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"expose": True}}})
-    assert (await ws.receive_json())["result"] == {"sync": "failed", "missing": []}
+    assert (await ws.receive_json())["result"] == {"sync": "failed", "missing": [], "kept": []}
     assert entry.options["entities"]["switch.bomba"] == {"expose": True}
 
 
@@ -295,10 +298,10 @@ async def test_missing_entity_is_reported(hass, hass_ws_client, hass_storage, ai
     await start(hass, entry_with({"switch.sumiu": {"expose": True}}))
     ws = await hass_ws_client(hass)
     r = await send(ws, type="ha2alexa/update", changes={"switch.sumiu": {"name": "X"}})
-    assert r == {"sync": "not_needed", "missing": ["switch.sumiu"]}
+    assert r == {"sync": "not_needed", "missing": ["switch.sumiu"], "kept": []}
     assert not aioclient_mock.mock_calls
     r = await send(ws, type="ha2alexa/update", changes={"switch.sumiu": {"name": "Y"}, "switch.bomba": {"expose": True}})
-    assert r == {"sync": "ok", "missing": ["switch.sumiu"]}
+    assert r == {"sync": "ok", "missing": ["switch.sumiu"], "kept": []}
 
 
 async def test_reports_recover_after_network_failure(hass, hass_ws_client, hass_storage, aioclient_mock):
@@ -389,3 +392,311 @@ async def test_number_without_step_is_not_offered(hass, hass_ws_client):
     assert rows["number.ok"]["refused"] is False
     # still listed while exposed, so it can be switched off
     assert (rows["number.on"]["refused"], rows["number.on"]["available"]) == (True, True)
+
+
+def issue(hass, issue_id):
+    return ir.async_get(hass).async_get_issue("ha2alexa", issue_id)
+
+
+async def test_refused_devices_raise_a_repair(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=400, json={"payload": {"code": "INVALID_REQUEST_EXCEPTION"}})
+    entry = entry_with({"switch.luz_sala": {"expose": True, "name": "Luz"}, "switch.bomba": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    await send(ws, type="ha2alexa/sync")
+    assert issue(hass, "devices_refused").translation_placeholders == {
+        "devices": "- Bomba (`switch.bomba`)\n- Luz (`switch.luz_sala`)"}
+    assert not issue(hass, "updates_stopped")
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(EVENTS, status=202)
+    await send(ws, type="ha2alexa/update", changes={"switch.bomba": {"expose": False}})
+    assert "Bomba" not in issue(hass, "devices_refused").translation_placeholders["devices"]
+    await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"name": "Outra"}})
+    assert not issue(hass, "devices_refused")
+
+
+async def test_rejected_report_raises_a_repair_until_accepted(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(LWA, json={"access_token": "new", "refresh_token": "r", "expires_in": 3600})
+    aioclient_mock.post(EVENTS, status=401, json={"payload": BAD_TOKEN["payload"] | {"description": "x"}})
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    assert not issue(hass, "updates_stopped")
+    hass.states.async_set("switch.luz_sala", "on")
+    await hass.async_block_till_done()
+    assert issue(hass, "updates_stopped")
+    ws = await hass_ws_client(hass)
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(EVENTS, status=202)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "ok"
+    assert not issue(hass, "updates_stopped")
+    # a new instance starts clean
+    await entry.runtime_data.set_authorized(False)
+    assert issue(hass, "updates_stopped")
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not issue(hass, "updates_stopped")
+
+
+async def test_only_a_long_renewal_failure_raises_a_repair(hass, hass_storage, aioclient_mock, freezer):
+    authorized(hass_storage)
+    hass_storage["alexa_auth"]["data"]["expire_time"] = "2020-01-01T00:00:00+00:00"
+    aioclient_mock.post(LWA, exc=TimeoutError)
+    aioclient_mock.post(EVENTS, status=401, json={"payload": BAD_TOKEN["payload"] | {"description": "x"}})
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    hass.states.async_set("switch.luz_sala", "on")
+    await hass.async_block_till_done()
+
+    async def later(minutes):
+        for _ in range(minutes // 5):
+            freezer.tick(301)
+            async_fire_time_changed(hass)
+            await hass.async_block_till_done()
+
+    await later(50)
+    assert not issue(hass, "updates_stopped")
+    await later(15)
+    assert issue(hass, "updates_stopped")
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(LWA, json={"access_token": "new", "refresh_token": "r", "expires_in": 3600})
+    await later(5)
+    assert not issue(hass, "updates_stopped")
+
+
+async def test_never_authorized_is_not_a_repair(hass, hass_ws_client, hass_storage):
+    authorized(hass_storage)
+    del hass_storage["alexa_auth"]
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    assert (await send(await hass_ws_client(hass), type="ha2alexa/sync"))["sync"] == "needs_relink"
+    assert not issue(hass, "updates_stopped")
+
+
+async def test_forget_only_what_is_gone(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=202)
+    er.async_get(hass).async_get_or_create("switch", "t", "1", suggested_object_id="desativado", disabled_by=er.RegistryEntryDisabler.USER)
+    entry = entry_with({
+        "switch.apagado": {"expose": True, "name": "A"}, "switch.antigo": {"expose": False, "name": "B"},
+        "switch.desativado": {"expose": True}, "switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    rows = (await send(ws, type="ha2alexa/list"))["entities"]
+    assert {e["entity_id"] for e in rows if e.get("gone")} == {"switch.apagado", "switch.antigo"}
+    r = await send(ws, type="ha2alexa/update", changes={}, forget=[*entry.options["entities"], "switch.nunca"])
+    assert r == {"sync": "ok", "missing": [], "kept": ["switch.desativado", "switch.luz_sala"]}
+    assert set(entry.options["entities"]) == {"switch.desativado", "switch.luz_sala"}
+    [call] = aioclient_mock.mock_calls
+    assert call[2]["event"]["header"]["name"] == "DeleteReport"
+    assert [e["endpointId"] for e in call[2]["event"]["payload"]["endpoints"]] == ["switch#apagado"]
+
+
+async def test_forget_while_offline_is_sent_later(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    entry = entry_with({"switch.apagado": {"expose": True, "name": "A"}, "switch.antigo": {"expose": False}})
+    await start(hass, entry)
+    r = await send(await hass_ws_client(hass), type="ha2alexa/update", changes={}, forget=["switch.apagado", "switch.antigo"])
+    assert r == {"sync": "failed", "missing": [], "kept": []}
+    assert entry.options["entities"] == {}
+    assert await later(hass, aioclient_mock) == {"DeleteReport": ["switch#apagado"]}
+
+
+async def test_nothing_is_gone_while_starting(hass, hass_ws_client):
+    """YAML entities without a unique ID only show up late in the startup."""
+    entry = entry_with({"input_boolean.from_yaml": {"expose": True, "name": "Modo"}}, creds=False)
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+
+    async def gone():
+        rows = (await send(ws, type="ha2alexa/list"))["entities"]
+        return next(e["gone"] for e in rows if e["entity_id"] == "input_boolean.from_yaml")
+
+    hass.set_state(CoreState.starting)
+    assert await gone() is False
+    r = await send(ws, type="ha2alexa/update", changes={}, forget=["input_boolean.from_yaml"])
+    assert r["kept"] == ["input_boolean.from_yaml"]
+    assert entry.options["entities"]["input_boolean.from_yaml"]["name"] == "Modo"
+    hass.set_state(CoreState.running)
+    assert await gone() is True
+
+
+async def test_refusal_outlives_a_failed_resend_and_a_restart(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=400, json={"payload": {"code": "INVALID_REQUEST_EXCEPTION"}})
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "refused"
+    assert issue(hass, "devices_refused")
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "failed"
+    assert issue(hass, "devices_refused")
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert issue(hass, "devices_refused")
+
+    # switched off, there is nothing left to warn about, even while offline
+    await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    assert not issue(hass, "devices_refused")
+    assert entry.options["refused"] == []
+
+
+async def test_panel_agrees_with_the_repair(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    assert (await send(ws, type="ha2alexa/list"))["updates_stopped"] is False
+    await entry.runtime_data.set_authorized(False)  # what core does after a refusal
+    assert issue(hass, "updates_stopped")
+    r = await send(ws, type="ha2alexa/list")
+    assert (r["updates_stopped"], r["needs_relink"]) == (True, False)
+    aioclient_mock.post(EVENTS, status=202)
+    await send(ws, type="ha2alexa/sync")
+    assert not issue(hass, "updates_stopped")
+    assert (await send(ws, type="ha2alexa/list"))["updates_stopped"] is False
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+def reports(aioclient_mock):
+    """Return the device updates sent, by kind."""
+    sent = {}
+    for call in aioclient_mock.mock_calls:
+        event = (call[2] or {}).get("event") if isinstance(call[2], dict) else None
+        if event and event["header"]["name"] != "ChangeReport":
+            sent.setdefault(event["header"]["name"], []).extend(e["endpointId"] for e in event["payload"]["endpoints"])
+    return sent
+
+
+async def later(hass, aioclient_mock, seconds=61):
+    """Bring Alexa back, let the time pass and return what was sent."""
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(EVENTS, status=202)
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=seconds))
+    await hass.async_block_till_done()
+    return reports(aioclient_mock)
+
+
+async def test_failed_removal_is_retried_even_after_a_restart(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    entry = entry_with({"switch.luz_sala": {"expose": True}, "switch.bomba": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    r = await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    assert r["sync"] == "failed"
+    assert (await send(ws, type="ha2alexa/list"))["pending"] == 1
+    assert entry.options["pending"] == ["switch.luz_sala"]
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert await later(hass, aioclient_mock) == {"DeleteReport": ["switch#luz_sala"]}
+    assert entry.options["pending"] == []
+    assert (await send(ws, type="ha2alexa/list"))["pending"] == 0
+    # nothing left to send
+    assert await later(hass, aioclient_mock, 7200) == {}
+
+
+async def test_newest_choice_wins(hass, hass_ws_client, hass_storage, aioclient_mock):
+    """Switched off and on again while offline: it must not be removed later."""
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    ws = await hass_ws_client(hass)
+    for expose in (False, True):
+        await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"expose": expose}})
+    assert await later(hass, aioclient_mock, 121) == {"AddOrUpdateReport": ["switch#luz_sala"]}
+
+
+async def test_retries_slow_down(hass, hass_ws_client, hass_storage, aioclient_mock, freezer):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    await send(await hass_ws_client(hass), type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    aioclient_mock.mock_calls.clear()
+    for _ in range(4 * 60):
+        freezer.tick(60)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    # 1, 2, 4, 8, 16, 32 and 60 minutes apart, not once a minute
+    assert 7 <= len(aioclient_mock.mock_calls) <= 10
+
+
+async def test_change_during_a_send_is_not_lost(hass, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    config, arrived, go = entry.runtime_data, asyncio.Event(), asyncio.Event()
+
+    async def slow(method, url, data):
+        arrived.set()
+        await go.wait()
+        return AiohttpClientMockResponse(method, url, status=202)
+
+    aioclient_mock.post(EVENTS, side_effect=slow)
+    first = hass.async_create_task(config.async_sync(["switch.luz_sala"]))
+    await arrived.wait()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "entities": {"switch.luz_sala": {"expose": False}}})
+    config.async_load_entities(entry)
+    second = hass.async_create_task(config.async_sync(["switch.luz_sala"]))
+    await asyncio.sleep(0)
+    go.set()
+    assert [await first, await second] == ["ok", "ok"]
+    assert list(reports(aioclient_mock)) == ["AddOrUpdateReport", "DeleteReport"]
+    assert config.pending == set()
+
+
+async def test_entity_that_comes_back_is_sent(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=202)
+    await start(hass, entry_with({}))
+    ws = await hass_ws_client(hass)
+    r = await send(ws, type="ha2alexa/update", changes={"switch.volta": {"expose": True}})
+    assert r == {"sync": "not_needed", "missing": ["switch.volta"], "kept": []}
+    assert (await send(ws, type="ha2alexa/list"))["pending"] == 0  # not a sending problem
+    hass.states.async_set("switch.volta", "on")
+    assert await later(hass, aioclient_mock) == {"AddOrUpdateReport": ["switch#volta"]}
+
+
+async def test_changes_on_standby_are_sent_after_the_takeover(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    entry.add_to_hass(hass)
+    assert await async_setup_component(hass, "alexa", {"alexa": {"smart_home": YAML}})
+    assert await async_setup_component(hass, "ha2alexa", {"alexa": {"smart_home": YAML}})
+    await hass.async_block_till_done()
+    await send(await hass_ws_client(hass), type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    assert await later(hass, aioclient_mock) == {}
+    hass.data[DATA_YAML_ACTIVE] = False  # what a restart without YAML does
+    hass.data[DATA_VIEW_REGISTERED] = True  # the test client froze the router
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert await later(hass, aioclient_mock) == {"DeleteReport": ["switch#luz_sala"]}
+
+
+async def test_pending_is_sent_once_the_skill_is_linked(hass, hass_ws_client, hass_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    del hass_storage["alexa_auth"]
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    ws, client = await hass_ws_client(hass), await hass_client()
+    r = await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    assert r["sync"] == "needs_relink"
+    assert await later(hass, aioclient_mock, 7200) == {}
+    aioclient_mock.post(LWA, json={"access_token": "new", "refresh_token": "r", "expires_in": 36000})
+    grant = directive("Alexa.Authorization", "AcceptGrant")
+    grant["directive"]["payload"] = {"grant": {"type": "OAuth2.AuthorizationCode", "code": "x"}, "grantee": {"type": "BearerToken", "token": "t"}}
+    assert (await client.post(URL, json=grant)).status == 200
+    assert await later(hass, aioclient_mock, 11) == {"DeleteReport": ["switch#luz_sala"]}
+
+
+async def test_rename_swaps_the_device_in_alexa(hass, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=202)
+    reg = er.async_get(hass)
+    reg.async_get_or_create("switch", "t", "1", suggested_object_id="velho")
+    await start(hass, entry_with({"switch.velho": {"expose": True}}))
+    reg.async_update_entity("switch.velho", new_entity_id="switch.novo")
+    await hass.async_block_till_done()
+    hass.states.async_set("switch.novo", "on")
+    assert await later(hass, aioclient_mock, 11) == {"DeleteReport": ["switch#velho"], "AddOrUpdateReport": ["switch#novo"]}

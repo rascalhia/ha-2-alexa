@@ -63,6 +63,14 @@
     "yaml_still_active": {
       "title": "A Alexa ainda usa a sua configuração em YAML",
       "description": "O HA2Alexa está em espera porque `alexa: smart_home:` ainda está no seu YAML.\n\n1. Confira os dispositivos no painel Alexa.\n2. Remova (ou comente) apenas a seção `smart_home:`.\n3. Reinicie o Home Assistant.\n\nO endereço continua o mesmo, então a sua Lambda não muda. Para voltar atrás, restaure a seção e reinicie."
+    },
+    "updates_stopped": {
+      "title": "A Alexa parou de aceitar os avisos",
+      "description": "O controle por voz ainda pode funcionar, mas dispositivos novos e mudanças de estado não estão chegando à Alexa.\n\n1. Abra o painel Alexa e toque em **Reenviar tudo**. Se for aceito, este aviso some e não é preciso fazer mais nada.\n2. Se falhar, confira a conexão com a internet e, se você os trocou, o client ID e o secret em **Reconfigurar**.\n3. Só se continuar falhando, desative e ative a skill no app da Alexa e toque em **Reenviar tudo**. Isso pode esvaziar grupos e rotinas."
+    },
+    "devices_refused": {
+      "title": "A Alexa recusou alguns dispositivos",
+      "description": "Estes dispositivos estão expostos, mas a Alexa não os aceitou:\n\n{devices}\n\nOs outros não são afetados. No painel Alexa, mude o nome ou o tipo e salve, ou desligue o dispositivo. O log mostra o que foi enviado."
     }
   }
 }

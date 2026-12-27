@@ -20,7 +20,7 @@ O HA2Alexa substitui a seção `alexa: smart_home:` do `configuration.yaml` para
 - **A Alexa é atualizada ao salvar**, sem descobrir dispositivos.
 - **Mudanças de estado avisadas na hora**, venham de onde vierem: interruptor da parede, automação ou o próprio Home Assistant.
 - **Importa o seu YAML**, inclusive filtros e globs, sem mexer na Lambda.
-- **Diz o que está errado:** autorização faltando, dispositivos recusados e nomes repetidos.
+- **Diz o que está errado:** autorização faltando, dispositivos recusados e nomes repetidos. Se a Alexa parar de aceitar os avisos, isso aparece nos **Reparos** do Home Assistant.
 
 Funciona bem no celular também:
 
@@ -79,6 +79,8 @@ Antes, você precisa da sua própria skill Smart Home e da Lambda: o [guia de cr
 
 - Com client ID e secret, as mudanças vão para a Alexa ao salvar, e "descobrir dispositivos" não acha nada novo porque o dispositivo já está lá. Sem eles, diga "Alexa, descobrir dispositivos".
 - Desligar um dispositivo no painel o remove da Alexa, inclusive de grupos e rotinas.
+- Uma entidade apagada do Home Assistant vai para a aba **Não encontrados**. **Esquecer** a tira da lista e da Alexa ao salvar. Nada é esquecido sozinho.
+- Se a Alexa não puder ser alcançada, a mudança fica guardada e é reenviada sozinha, mesmo depois de reiniciar.
 - Não há globs: uma entidade nova precisa ser ligada no painel.
 - O tipo muda como a Alexa apresenta e agrupa o dispositivo, não o que ele sabe fazer.
 - Renomear um `entity_id` mantém nome e tipo, mas a Alexa o trata como dispositivo novo.
@@ -90,6 +92,7 @@ A integração reutiliza classes internas do `alexa` do Home Assistant, que pode
 
 - **"A Alexa ainda não autorizou os avisos automáticos"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): desative e ative a skill no app da Alexa e toque em **Reenviar tudo**. Se voltar, a sua Lambda provavelmente não repassa o `AcceptGrant`: veja o [guia](docs/setup.pt-BR.md#se-algo-falhar).
 - **"Error calling LWA to get auth token"** no log: em geral, client ID ou secret errado. Copie os dois de novo, corrija em **Reconfigurar** e ative a skill outra vez. Já "Timeout calling LWA" é problema de rede.
+- **"A Alexa parou de aceitar os avisos"** nos Reparos: primeiro toque em **Reenviar tudo** no painel. Só se falhar, desative e ative a skill. Aparece quando a Alexa recusa a autorização ou depois de uma hora sem conseguir renová-la.
 - **"A Alexa recusou…"**: o painel marca o dispositivo e o log mostra o que foi enviado sobre ele. Os outros não são afetados. Entidades que a Alexa nunca aceita, como um número com passo 0, ficam fora da lista.
 - **O painel continua em espera**: `alexa: smart_home:` ainda está no YAML, ou faltou reiniciar.
 

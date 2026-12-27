@@ -20,7 +20,7 @@ HA2Alexa replaces the `alexa: smart_home:` section of `configuration.yaml` for p
 - **Alexa is updated when you save**, with no device discovery.
 - **State changes are reported right away**, wherever they come from: a wall switch, an automation or Home Assistant itself.
 - **Imports your YAML**, including filters and globs, without changing the Lambda.
-- **Tells you what is wrong:** missing authorization, refused devices and repeated names.
+- **Tells you what is wrong:** missing authorization, refused devices and repeated names. If Alexa stops accepting updates, it shows up in Home Assistant's **Repairs**.
 
 It works on the phone too:
 
@@ -79,6 +79,8 @@ You need your own Smart Home skill and Lambda first: the [setup guide](docs/setu
 
 - With a client ID and secret, changes are sent to Alexa when you save, and "discover devices" finds nothing new because the device is already there. Without them, say "Alexa, discover devices".
 - Turning a device off in the panel removes it from Alexa, including from groups and routines.
+- An entity deleted from Home Assistant goes to the **Not found** tab. **Forget** removes it from the list and from Alexa when you save. Nothing is forgotten by itself.
+- If Alexa cannot be reached, the change is kept and sent again by itself, even after a restart.
 - There are no globs: a new entity has to be turned on in the panel.
 - The type changes how Alexa presents and groups a device, not what it can do.
 - Renaming an `entity_id` keeps the name and type, but Alexa treats it as a new device.
@@ -90,6 +92,7 @@ The integration reuses internal classes from Home Assistant's `alexa` integratio
 
 - **"Alexa has not authorized automatic updates yet"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): disable and enable the skill in the Alexa app, then tap **Resend all**. If it comes back, your Lambda is probably not forwarding `AcceptGrant`: see the [setup guide](docs/setup.md#if-something-fails).
 - **"Error calling LWA to get auth token"** in the log: usually a wrong client ID or secret. Copy both again, fix them under **Reconfigure** and enable the skill again. "Timeout calling LWA" is a network problem instead.
+- **"Alexa stopped accepting updates"** in Repairs: tap **Resend all** in the panel first. Only if that fails, disable and enable the skill. It appears when Alexa refuses the authorization or after an hour without being able to renew it.
 - **"Alexa refused…"**: the panel marks the device and the log shows what was sent about it. The others are not affected. Entities that Alexa never accepts, such as a number with step 0, are left out of the list.
 - **Panel stays on standby**: `alexa: smart_home:` is still in the YAML, or Home Assistant was not restarted.
 

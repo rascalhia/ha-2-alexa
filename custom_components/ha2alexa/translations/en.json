@@ -63,6 +63,14 @@
     "yaml_still_active": {
       "title": "Alexa is still using your YAML configuration",
       "description": "HA2Alexa is on standby because `alexa: smart_home:` is still in your YAML.\n\n1. Check the devices in the Alexa panel.\n2. Remove (or comment out) only the `smart_home:` section.\n3. Restart Home Assistant.\n\nThe address stays the same, so your Lambda needs no change. To go back, restore the section and restart."
+    },
+    "updates_stopped": {
+      "title": "Alexa stopped accepting updates",
+      "description": "Voice control may still work, but new devices and state changes are not reaching Alexa.\n\n1. Open the Alexa panel and tap **Resend all**. If it is accepted, this notice goes away and nothing else is needed.\n2. If it fails, check the internet connection and, if you changed them, the client ID and secret under **Reconfigure**.\n3. Only if it still fails, disable and enable the skill in the Alexa app, then tap **Resend all**. This can empty groups and routines."
+    },
+    "devices_refused": {
+      "title": "Alexa refused some devices",
+      "description": "These devices are exposed, but Alexa did not accept them:\n\n{devices}\n\nThe others are not affected. In the Alexa panel, change the name or type and save, or turn the device off. The log shows what was sent."
     }
   }
 }
