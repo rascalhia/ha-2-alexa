@@ -22,6 +22,7 @@ from homeassistant.helpers import (
 )
 
 from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE, DOMAIN, MAX_NAME_LENGTH
+from .exposure import ManagedAlexaConfig
 
 CATEGORIES = sorted(
     value
@@ -36,6 +37,7 @@ SYNC_STANDBY = "standby"
 def async_setup(hass: HomeAssistant) -> None:
     """Register the commands."""
     websocket_api.async_register_command(hass, ws_list)
+    websocket_api.async_register_command(hass, ws_status)
     websocket_api.async_register_command(hass, ws_update)
     websocket_api.async_register_command(hass, ws_sync)
 
@@ -84,6 +86,28 @@ def _standby(hass: HomeAssistant) -> bool:
     from . import DATA_YAML_ACTIVE  # noqa: PLC0415 - avoid an import cycle
 
     return hass.data[DATA_YAML_ACTIVE]
+
+
+@callback
+def _status(hass: HomeAssistant, config: ManagedAlexaConfig) -> dict[str, Any]:
+    """Return what can change by itself while the panel is open."""
+    return {
+        "standby": _standby(hass),
+        "can_sync": config.can_sync,
+        "needs_relink": config.needs_relink,
+        "updates_stopped": config.updates_stopped,
+        "pending": config.pending_count,
+        "refused": sorted(config.refused),
+    }
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha2alexa/status"})
+@websocket_api.require_admin
+@callback
+def ws_status(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Return only the status, which is cheap enough to ask for repeatedly."""
+    if (entry := _loaded_entry(hass, connection, msg)) is not None:
+        connection.send_result(msg["id"], _status(hass, entry.runtime_data))
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha2alexa/list"})
@@ -143,11 +167,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     connection.send_result(
         msg["id"],
         {
-            "standby": _standby(hass),
-            "can_sync": config.can_sync,
-            "needs_relink": config.needs_relink,
-            "updates_stopped": config.updates_stopped,
-            "pending": config.pending_count,
+            **_status(hass, config),
             "has_credentials": config.supports_auth,
             "categories": CATEGORIES,
             "entities": sorted(

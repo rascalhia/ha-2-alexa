@@ -90,6 +90,7 @@ const DOMAINS = {
 const COMMON = Object.keys(DOMAINS).slice(0, 11);
 const domainOf = (e) => e.entity_id.split(".")[0];
 const PAGE = 100;
+const STATUS_INTERVAL = 10000;
 const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const el = (tag, props = {}, ...kids) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -207,17 +208,36 @@ class HA2AlexaPanel extends HTMLElement {
     this._load();
   }
 
-  async _load() {
+  connectedCallback() {
+    this._onVisible = () => { if (!document.hidden) this._resume(); };
+    document.addEventListener("visibilitychange", this._onVisible);
+    if (this._loaded) this._resume();
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener("visibilitychange", this._onVisible);
+    clearTimeout(this._poll);
+  }
+
+  /* Phones keep the page alive for days: refresh on return, but never over an edit. */
+  _resume() {
+    if (!this._loaded || this._busy) return;
+    const typing = this.shadowRoot.activeElement?.matches("input[type=text], select");
+    if (this._draft.size || typing) this._checkStatus();
+    else this._load(true);
+  }
+
+  async _load(quiet = false) {
     try {
       this._data = await this._hass.callWS({ type: "ha2alexa/list" });
     } catch (err) {
-      return this._toast(this.t.error + (err.message || err));
+      if (quiet) this._schedule();
+      else this._toast(this.t.error + (err.message || err));
+      return;
     }
-    const { standby, can_sync, needs_relink, updates_stopped, pending, entities, categories } = this._data;
+    const { entities, categories } = this._data;
     this._byId = new Map(entities.map((e) => [e.entity_id, e]));
-    this.$note.hidden = !standby && can_sync && !needs_relink && !updates_stopped && !pending;
-    this.$note.textContent = standby ? this.t.standby : needs_relink ? this.t.relink : updates_stopped ? this.t.stopped : !can_sync ? this.t.nosync : this.t.pending(pending);
-    this.$resend.hidden = standby || !can_sync;
+    this._showStatus(this._data);
     this._types = categories.map((c) => [c, this._typeLabel(c)]).sort((a, b) => a[1].localeCompare(b[1]));
     // The backend sorts by name; keep that, with the usual voice targets first
     const rest = (e) => !COMMON.includes(domainOf(e));
@@ -226,6 +246,40 @@ class HA2AlexaPanel extends HTMLElement {
     if (this._tab === "gone" && !entities.some((e) => e.gone)) this._tab = "all";
     this._loaded = true;
     this._render();
+  }
+
+  _showStatus({ standby, can_sync, needs_relink, updates_stopped, pending, refused }) {
+    const t = this.t;
+    const text = standby ? t.standby : needs_relink ? t.relink : updates_stopped ? t.stopped : !can_sync ? t.nosync : pending ? t.pending(pending) : "";
+    this.$note.hidden = !text;
+    if (this.$note.textContent !== text) this.$note.textContent = text;
+    this.$resend.hidden = standby || !can_sync;
+    this._refused = refused;
+    // These notices can go away without anyone touching the panel
+    this._waiting = !standby && can_sync && Boolean(text);
+    this._schedule();
+  }
+
+  _schedule() {
+    clearTimeout(this._poll);
+    if (this._waiting && this.isConnected) this._poll = setTimeout(() => this._checkStatus(), STATUS_INTERVAL);
+  }
+
+  /* Touches only the notice and the warnings, so nothing being edited is lost. */
+  async _checkStatus() {
+    if (document.hidden) return; // resumes when the page is shown again
+    const data = this._data;
+    let status;
+    try {
+      status = await this._hass.callWS({ type: "ha2alexa/status" });
+    } catch {
+      return this._schedule(); // reconnecting
+    }
+    if (data !== this._data) return; // a full load finished meanwhile
+    for (const id of this._refused) if (!status.refused.includes(id) && this._byId.has(id)) this._byId.get(id).refused = false;
+    for (const id of status.refused) if (this._byId.has(id)) this._byId.get(id).refused = true;
+    this._showStatus(status);
+    this._refresh();
   }
 
   _typeLabel(c) {
