@@ -38,6 +38,7 @@ def async_setup(hass: HomeAssistant) -> None:
     """Register the commands."""
     websocket_api.async_register_command(hass, ws_list)
     websocket_api.async_register_command(hass, ws_status)
+    websocket_api.async_register_command(hass, ws_connection)
     websocket_api.async_register_command(hass, ws_update)
     websocket_api.async_register_command(hass, ws_sync)
 
@@ -108,6 +109,24 @@ def ws_status(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     """Return only the status, which is cheap enough to ask for repeatedly."""
     if (entry := _loaded_entry(hass, connection, msg)) is not None:
         connection.send_result(msg["id"], _status(hass, entry.runtime_data))
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha2alexa/connection"})
+@websocket_api.require_admin
+@callback
+def ws_connection(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """Return how each part of the connection is doing and the last commands."""
+    if (entry := _loaded_entry(hass, connection, msg)) is None:
+        return
+    config = entry.runtime_data
+    connection.send_result(
+        msg["id"],
+        {
+            "standby": _standby(hass),
+            **config.async_connection(),
+            "commands": list(config.activity.commands),
+        },
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha2alexa/list"})

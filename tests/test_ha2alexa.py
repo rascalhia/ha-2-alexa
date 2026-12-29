@@ -1,6 +1,7 @@
 """Tests against real Home Assistant, with Amazon's servers mocked."""
 
 import asyncio
+import json
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -9,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 
 from custom_components.ha2alexa import DATA_VIEW_REGISTERED, DATA_YAML_ACTIVE
+from custom_components.ha2alexa.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.components import alexa
 from homeassistant.core import CoreState
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
@@ -717,3 +719,137 @@ async def test_status_follows_the_retry(hass, hass_ws_client, hass_storage, hass
     hass_admin_user.groups = []
     await ws.send_json_auto_id({"type": "ha2alexa/status"})
     assert (await ws.receive_json())["error"]["code"] == "unauthorized"
+
+
+GRANT = directive("Alexa.Authorization", "AcceptGrant")
+GRANT["directive"]["payload"] = {"grant": {"type": "OAuth2.AuthorizationCode", "code": "x"}, "grantee": {"type": "BearerToken", "token": "secret-token"}}
+
+
+def parts(info):
+    return [info[part]["state"] for part in ("incoming", "authorization", "outgoing")]
+
+
+async def test_connection_tells_a_lambda_that_swallows_the_grant(hass, hass_ws_client, hass_client, hass_storage, aioclient_mock):
+    """What took an afternoon to find out by hand."""
+    authorized(hass_storage)
+    del hass_storage["alexa_auth"]
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws, client = await hass_ws_client(hass), await hass_client()
+
+    async def info():
+        return await send(ws, type="ha2alexa/connection")
+
+    assert parts(await info()) == ["never", "never", "waiting"]
+    await discover(client)
+    assert parts(await info()) == ["ok", "not_received", "waiting"]
+
+    # it is forwarded now, but with wrong credentials: core still answers that it worked
+    aioclient_mock.post(LWA, status=400, json={"error": "invalid_client"})
+    r = await client.post(URL, json=GRANT)
+    assert (await r.json())["event"]["header"]["name"] == "AcceptGrant.Response"
+    assert parts(await info()) == ["ok", "exchange_failed", "waiting"]
+    assert (await info())["commands"][0]["result"] == "grant_failed"
+    # and that is still known after a restart
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert parts(await info()) == ["ok", "exchange_failed", "waiting"]
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post(LWA, json={"access_token": "new", "refresh_token": "r", "expires_in": 36000})
+    aioclient_mock.post(EVENTS, status=202)
+    await client.post(URL, json=GRANT)
+    last = await info()
+    assert parts(last) == ["ok", "ok", "idle"]
+    assert last["authorization"]["at"]
+    assert (await send(ws, type="ha2alexa/sync"))["sync"] == "ok"
+    last = await info()
+    assert parts(last) == ["ok", "ok", "ok"]
+    assert last["outgoing"]["at"]
+
+
+async def test_connection_tells_which_address_is_blocked(hass, hass_ws_client, hass_storage, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    entry = entry_with({"switch.luz_sala": {"expose": True}})
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+    await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    info = await send(ws, type="ha2alexa/connection")
+    assert info["outgoing"] == {"state": "unreachable", "at": None, "pending": 1}
+
+    entry.runtime_data.async_invalidate_access_token()
+    aioclient_mock.post(LWA, exc=TimeoutError)
+    await send(ws, type="ha2alexa/sync")
+    assert (await send(ws, type="ha2alexa/connection"))["outgoing"]["state"] == "no_token"
+
+
+async def test_commands_say_why_nothing_happened(hass, hass_ws_client, hass_client):
+    for name in ("turn_on", "turn_off"):
+        hass.services.async_register("switch", name, lambda c: None)
+    hass.states.async_set("switch.bomba", "unavailable", {"friendly_name": "Bomba"})
+    await start(hass, entry_with({
+        "switch.luz_sala": {"expose": True, "name": "Luz da sala"}, "switch.bomba": {"expose": True},
+        "switch.sumiu": {"expose": True}, "climate.ar": {"expose": True}}, creds=False))
+    hass.states.async_set("climate.ar", "cool", {"min_temp": 16, "max_temp": 30, "temperature": 20, "hvac_modes": ["cool"], "supported_features": 1})
+    ws, client = await hass_ws_client(hass), await hass_client()
+    for entity in ("luz_sala", "bomba", "sumiu", "luz_sacada"):
+        await client.post(URL, json=directive("Alexa.PowerController", "TurnOn", f"switch#{entity}"))
+    hot = directive("Alexa.ThermostatController", "SetTargetTemperature", "climate#ar")
+    hot["directive"]["payload"] = {"targetSetpoint": {"value": 50, "scale": "CELSIUS"}}
+    await client.post(URL, json=hot)
+    await client.post(URL, json=directive("Alexa", "ReportState", "switch#luz_sala"))
+    await discover(client)
+    info = await send(ws, type="ha2alexa/connection")
+    rows = info["commands"][::-1]
+    assert [(r.get("name"), r["action"], r["result"]) for r in rows] == [
+        ("Luz da sala", "TurnOn", "ok"), ("Bomba", "TurnOn", "unavailable"), ("switch.sumiu", "TurnOn", "missing"),
+        ("Sacada L1", "TurnOn", "not_exposed"), ("ar", "SetTargetTemperature", "error"), (None, "Discover", "ok")]
+    assert "50" in rows[4]["detail"]
+    assert rows[5]["count"] == 3
+    assert parts(info) == ["ok", "no_credentials", "no_credentials"]
+
+
+async def test_commands_never_leave_the_memory(hass, hass_ws_client, hass_client, hass_storage, hass_admin_user, caplog):
+    hass.services.async_register("switch", "turn_on", lambda c: None)
+    entry = entry_with({"switch.luz_sala": {"expose": True, "name": "Rotina"}}, creds=False)
+    await start(hass, entry)
+    ws, client = await hass_ws_client(hass), await hass_client()
+    before = json.dumps(dict(entry.options))
+    for _ in range(60):
+        await client.post(URL, json=directive("Alexa.PowerController", "TurnOn", "switch#luz_sala"))
+    assert len((await send(ws, type="ha2alexa/connection"))["commands"]) == 50
+
+    entry.runtime_data.activity.async_save()
+    assert set(entry.options["activity"]) == {"request"}
+    rest = {k: v for k, v in entry.options.items() if k != "activity"}
+    assert json.dumps(rest) == before
+    diagnostics = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+    ours = [r.getMessage() for r in caplog.records if "ha2alexa" in r.name]
+    assert "TurnOn" not in diagnostics + "".join(ours)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    info = await send(ws, type="ha2alexa/connection")
+    assert info["commands"] == []
+    assert info["incoming"]["at"]  # the time is kept
+    hass_admin_user.groups = []
+    await ws.send_json_auto_id({"type": "ha2alexa/connection"})
+    assert (await ws.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_silence_and_few_writes(hass, hass_ws_client, hass_client, freezer):
+    entry = entry_with({"switch.luz_sala": {"expose": True}}, creds=False)
+    await start(hass, entry)
+    ws, client = await hass_ws_client(hass), await hass_client()
+    config = entry.runtime_data
+    report = directive("Alexa", "ReportState", "switch#luz_sala")
+    await client.post(URL, json=report)
+    first = entry.options["activity"]["request"]
+    freezer.tick(600)
+    config.activity.async_note("request")
+    assert entry.options["activity"]["request"] == first  # too soon for another write
+    freezer.tick(3600)
+    config.activity.async_note("request")
+    assert entry.options["activity"]["request"] != first
+    assert config.async_connection()["incoming"]["state"] == "ok"
+    freezer.tick(86400)
+    assert config.async_connection()["incoming"]["state"] == "quiet"

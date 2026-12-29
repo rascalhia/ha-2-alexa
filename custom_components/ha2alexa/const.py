@@ -12,6 +12,8 @@ CONF_CATEGORY: Final = "category"
 CONF_REFUSED: Final = "refused"
 # config_entry.options[CONF_PENDING] = entity ids whose change Alexa has not confirmed
 CONF_PENDING: Final = "pending"
+# config_entry.options[CONF_ACTIVITY] = {what: when it last happened}
+CONF_ACTIVITY: Final = "activity"
 
 ENDPOINTS: Final = {
     "https://api.amazonalexa.com/v3/events": "north_america",

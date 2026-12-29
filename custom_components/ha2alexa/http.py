@@ -30,10 +30,13 @@ class ManagedSmartHomeView(HomeAssistantView):
             return self.json_message(
                 "HA2Alexa is not loaded", HTTPStatus.SERVICE_UNAVAILABLE
             )
+        config = entries[0].runtime_data
+        message = await request.json()
         response = await async_handle_message(
             hass,
-            entries[0].runtime_data,
-            await request.json(),
+            config,
+            message,
             context=Context(user_id=request["hass_user"].id),
         )
+        config.activity.async_record(message, response or {})
         return b"" if response is None else self.json(response)

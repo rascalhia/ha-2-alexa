@@ -23,6 +23,7 @@ HA2Alexa replaces the `alexa: smart_home:` section of `configuration.yaml` for p
 - **Cleans up on your terms:** entities deleted from Home Assistant are listed apart, for you to forget.
 - **Imports your YAML**, including filters and globs, without changing the Lambda.
 - **Tells you what is wrong:** missing authorization, refused devices and repeated names. What needs you also shows up in Home Assistant's **Repairs**.
+- **Shows where the connection breaks:** requests from Alexa, authorization and updates to Alexa, each with what to do about it.
 
 It works on the phone too:
 
@@ -67,6 +68,23 @@ Without HACS, copy `custom_components/ha2alexa` to `/config/custom_components/`.
   <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-repairs.png" width="270" alt="Repairs notice listing a device that Alexa refused">
 </p>
 
+## Is it connected?
+
+The **Connection** tab follows the path in both directions and says what to do when a part of it fails:
+
+- **Alexa → Home Assistant:** when the last request arrived.
+- **Alexa's authorization:** whether it arrived. A Lambda that does not forward it shows up here.
+- **Home Assistant → Alexa:** whether every change has arrived, and which address may be blocked.
+
+Below are the last 50 commands, with the reason when nothing happened, such as a device that was unavailable or is no longer exposed. A check mark means that Home Assistant accepted the command, not that the light came on.
+
+<p>
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-connection.png" width="270" alt="Connection tab with a blocked address and the last commands">
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-no-authorization.png" width="270" alt="Connection tab saying that the authorization never arrived">
+</p>
+
+**Privacy:** commands tell when people are home and what they do. They stay in memory, are gone when Home Assistant restarts and are not part of the diagnostics file. Only administrators can see them.
+
 ## Moving from YAML
 
 If your YAML has an `alexa: smart_home:` section, the integration offers to import it.
@@ -102,6 +120,8 @@ You need your own Smart Home skill and Lambda first: the [setup guide](docs/setu
 The integration reuses internal classes from Home Assistant's `alexa` integration, which may change between releases. Tested on 2026.10.4 and 2026.12.3.
 
 ## Troubleshooting
+
+Start with the **Connection** tab: it says which part is failing.
 
 - **"Alexa has not authorized automatic updates yet"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): disable and enable the skill in the Alexa app, then tap **Resend all**. If it comes back, your Lambda is probably not forwarding `AcceptGrant`: see the [setup guide](docs/setup.md#if-something-fails).
 - **"Error calling LWA to get auth token"** in the log: usually a wrong client ID or secret. Copy both again, fix them under **Reconfigure** and enable the skill again. "Timeout calling LWA" is a network problem instead.
