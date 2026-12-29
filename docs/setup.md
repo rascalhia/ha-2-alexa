@@ -75,7 +75,7 @@ Console screens change from time to time. The [Home Assistant documentation](htt
 
 ## If something fails
 
-**Where to look:** in the Lambda, **Monitor → View CloudWatch logs**. Every request leaves one line, without tokens.
+**Where to look:** in the Lambda, **Monitor → View CloudWatch logs**. Every request leaves one line, without tokens. In Home Assistant, see **Settings → Repairs** and the notice at the top of the Alexa panel.
 
 | Symptom | Cause |
 |---|---|
@@ -83,6 +83,7 @@ Console screens change from time to time. The [Home Assistant documentation](htt
 | `CERTIFICATE_VERIFY_FAILED` | Your address has an invalid or incomplete certificate |
 | `could not reach Home Assistant` | Wrong `HA_URL`, or a firewall in the way |
 | No line at all | The trigger, the region or the ARN is wrong |
+| Voice works, but changes do not reach Alexa | Home Assistant cannot reach `api.amazonalexa.com` or `api.amazon.com`. Check the firewall and DNS blockers |
 | Voice works, but the panel asks to link the skill again | The authorization never arrived, see below |
 
 **Authorization that never arrives.** When the skill is enabled, Alexa sends an `AcceptGrant` request that the Lambda must forward. Some scripts answer it themselves: linking seems to work, but Home Assistant is never authorized. To check, open **Developer tools → Events** in Home Assistant, listen to `alexa_smart_home` and enable the skill again. An event with `name: AcceptGrant` must show up. If it does not, use the Lambda from this repository and confirm that **Send Alexa Events** is on.

@@ -19,8 +19,10 @@ O HA2Alexa substitui a seção `alexa: smart_home:` do `configuration.yaml` para
 - **Seus nomes e tipos:** "Relé sala L1" vira "Luz da sala" e passa a responder a "acenda as luzes".
 - **A Alexa é atualizada ao salvar**, sem descobrir dispositivos.
 - **Mudanças de estado avisadas na hora**, venham de onde vierem: interruptor da parede, automação ou o próprio Home Assistant.
+- **Nada se perde sem conexão:** a mudança que não chega à Alexa fica guardada e é reenviada, mesmo depois de reiniciar.
+- **Limpeza sob o seu controle:** entidades apagadas do Home Assistant ficam separadas, para você esquecer.
 - **Importa o seu YAML**, inclusive filtros e globs, sem mexer na Lambda.
-- **Diz o que está errado:** autorização faltando, dispositivos recusados e nomes repetidos. Se a Alexa parar de aceitar os avisos, isso aparece nos **Reparos** do Home Assistant.
+- **Diz o que está errado:** autorização faltando, dispositivos recusados e nomes repetidos. O que depende de você também aparece nos **Reparos** do Home Assistant.
 
 Funciona bem no celular também:
 
@@ -52,6 +54,19 @@ A skill e a Lambda são suas, nas suas próprias contas da Amazon. O [guia de cr
 
 Sem o HACS, copie `custom_components/ha2alexa` para `/config/custom_components/`.
 
+## Quando algo muda
+
+**A Alexa não pôde ser alcançada.** A mudança fica salva e espera. A integração tenta de novo em 1, 2, 4 minutos e assim por diante, até uma vez por hora, e também quando você salva outra coisa. O painel diz quantas mudanças estão esperando, e o aviso some sozinho.
+
+**Uma entidade foi apagada do Home Assistant.** Ela vai para a aba **Não encontrados**. **Esquecer** a tira da lista e da Alexa ao salvar, e dá para desfazer até lá.
+
+**A Alexa recusou um dispositivo ou parou de aceitar os avisos.** Um aviso em **Configurações → Reparos** diz qual é o dispositivo ou o que fazer, sem você precisar abrir o painel para descobrir.
+
+<p>
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-forget.pt-BR.png" width="270" alt="Aba Não encontrados, com uma entidade prestes a ser esquecida">
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-repairs.pt-BR.png" width="270" alt="Aviso nos Reparos com um dispositivo recusado pela Alexa">
+</p>
+
 ## Migração do YAML
 
 Se o seu YAML tem uma seção `alexa: smart_home:`, a integração oferece a importação.
@@ -79,8 +94,6 @@ Antes, você precisa da sua própria skill Smart Home e da Lambda: o [guia de cr
 
 - Com client ID e secret, as mudanças vão para a Alexa ao salvar, e "descobrir dispositivos" não acha nada novo porque o dispositivo já está lá. Sem eles, diga "Alexa, descobrir dispositivos".
 - Desligar um dispositivo no painel o remove da Alexa, inclusive de grupos e rotinas.
-- Uma entidade apagada do Home Assistant vai para a aba **Não encontrados**. **Esquecer** a tira da lista e da Alexa ao salvar. Nada é esquecido sozinho.
-- Se a Alexa não puder ser alcançada, a mudança fica guardada e é reenviada sozinha, mesmo depois de reiniciar.
 - Não há globs: uma entidade nova precisa ser ligada no painel.
 - O tipo muda como a Alexa apresenta e agrupa o dispositivo, não o que ele sabe fazer.
 - Renomear um `entity_id` mantém nome e tipo, mas a Alexa o trata como dispositivo novo.
@@ -93,7 +106,8 @@ A integração reutiliza classes internas do `alexa` do Home Assistant, que pode
 - **"A Alexa ainda não autorizou os avisos automáticos"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): desative e ative a skill no app da Alexa e toque em **Reenviar tudo**. Se voltar, a sua Lambda provavelmente não repassa o `AcceptGrant`: veja o [guia](docs/setup.pt-BR.md#se-algo-falhar).
 - **"Error calling LWA to get auth token"** no log: em geral, client ID ou secret errado. Copie os dois de novo, corrija em **Reconfigurar** e ative a skill outra vez. Já "Timeout calling LWA" é problema de rede.
 - **"A Alexa parou de aceitar os avisos"** nos Reparos: primeiro toque em **Reenviar tudo** no painel. Só se falhar, desative e ative a skill. Aparece quando a Alexa recusa a autorização ou depois de uma hora sem conseguir renová-la.
-- **"A Alexa recusou…"**: o painel marca o dispositivo e o log mostra o que foi enviado sobre ele. Os outros não são afetados. Entidades que a Alexa nunca aceita, como um número com passo 0, ficam fora da lista.
+- **"N mudanças ainda não chegaram à Alexa"**: a Alexa não pôde ser alcançada, e no começo não é preciso fazer nada. Se passar de uma hora, confira se o Home Assistant alcança `api.amazonalexa.com` e `api.amazon.com`, inclusive em bloqueadores de DNS como o AdGuard Home ou o Pi-hole. **Reenviar tudo** tenta na hora.
+- **"A Alexa recusou…"**, no painel ou nos Reparos: o painel marca o dispositivo e o log mostra o que foi enviado sobre ele. Os outros não são afetados. Entidades que a Alexa nunca aceita, como um número com passo 0, ficam fora da lista.
 - **O painel continua em espera**: `alexa: smart_home:` ainda está no YAML, ou faltou reiniciar.
 
 Ainda com problema? [Abra uma issue](https://github.com/rascalhia/ha-2-alexa/issues) com as linhas do log que citam `alexa`. Não inclua tokens, secrets nem o seu endereço.

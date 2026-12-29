@@ -19,8 +19,10 @@ HA2Alexa replaces the `alexa: smart_home:` section of `configuration.yaml` for p
 - **Your names and types:** "Relay living L1" becomes "Living room light", and "turn on the lights" includes it.
 - **Alexa is updated when you save**, with no device discovery.
 - **State changes are reported right away**, wherever they come from: a wall switch, an automation or Home Assistant itself.
+- **Nothing is lost offline:** a change that does not reach Alexa is kept and sent again, even after a restart.
+- **Cleans up on your terms:** entities deleted from Home Assistant are listed apart, for you to forget.
 - **Imports your YAML**, including filters and globs, without changing the Lambda.
-- **Tells you what is wrong:** missing authorization, refused devices and repeated names. If Alexa stops accepting updates, it shows up in Home Assistant's **Repairs**.
+- **Tells you what is wrong:** missing authorization, refused devices and repeated names. What needs you also shows up in Home Assistant's **Repairs**.
 
 It works on the phone too:
 
@@ -52,6 +54,19 @@ The skill and the Lambda are yours, in your own Amazon accounts. The [setup guid
 
 Without HACS, copy `custom_components/ha2alexa` to `/config/custom_components/`.
 
+## When something changes
+
+**Alexa cannot be reached.** The change is saved and waits. The integration tries again after 1, 2, 4 minutes and so on, up to once an hour, and also when you save something else. The panel says how many changes are waiting, and the notice goes away by itself.
+
+**An entity was deleted from Home Assistant.** It goes to the **Not found** tab. **Forget** removes it from the list and from Alexa when you save, and can be undone until then.
+
+**Alexa refuses a device or stops accepting updates.** A notice in **Settings → Repairs** says which device or what to do, so you do not have to open the panel to find out.
+
+<p>
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-forget.png" width="270" alt="Not found tab, with one entity about to be forgotten">
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-repairs.png" width="270" alt="Repairs notice listing a device that Alexa refused">
+</p>
+
 ## Moving from YAML
 
 If your YAML has an `alexa: smart_home:` section, the integration offers to import it.
@@ -79,8 +94,6 @@ You need your own Smart Home skill and Lambda first: the [setup guide](docs/setu
 
 - With a client ID and secret, changes are sent to Alexa when you save, and "discover devices" finds nothing new because the device is already there. Without them, say "Alexa, discover devices".
 - Turning a device off in the panel removes it from Alexa, including from groups and routines.
-- An entity deleted from Home Assistant goes to the **Not found** tab. **Forget** removes it from the list and from Alexa when you save. Nothing is forgotten by itself.
-- If Alexa cannot be reached, the change is kept and sent again by itself, even after a restart.
 - There are no globs: a new entity has to be turned on in the panel.
 - The type changes how Alexa presents and groups a device, not what it can do.
 - Renaming an `entity_id` keeps the name and type, but Alexa treats it as a new device.
@@ -93,7 +106,8 @@ The integration reuses internal classes from Home Assistant's `alexa` integratio
 - **"Alexa has not authorized automatic updates yet"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): disable and enable the skill in the Alexa app, then tap **Resend all**. If it comes back, your Lambda is probably not forwarding `AcceptGrant`: see the [setup guide](docs/setup.md#if-something-fails).
 - **"Error calling LWA to get auth token"** in the log: usually a wrong client ID or secret. Copy both again, fix them under **Reconfigure** and enable the skill again. "Timeout calling LWA" is a network problem instead.
 - **"Alexa stopped accepting updates"** in Repairs: tap **Resend all** in the panel first. Only if that fails, disable and enable the skill. It appears when Alexa refuses the authorization or after an hour without being able to renew it.
-- **"Alexa refused…"**: the panel marks the device and the log shows what was sent about it. The others are not affected. Entities that Alexa never accepts, such as a number with step 0, are left out of the list.
+- **"N changes have not reached Alexa yet"**: Alexa could not be reached, and nothing needs to be done at first. If it lasts more than an hour, check that Home Assistant can reach `api.amazonalexa.com` and `api.amazon.com`, including in DNS blockers such as AdGuard Home or Pi-hole. **Resend all** tries at once.
+- **"Alexa refused…"**, in the panel or in Repairs: the panel marks the device and the log shows what was sent about it. The others are not affected. Entities that Alexa never accepts, such as a number with step 0, are left out of the list.
 - **Panel stays on standby**: `alexa: smart_home:` is still in the YAML, or Home Assistant was not restarted.
 
 Still stuck? [Open an issue](https://github.com/rascalhia/ha-2-alexa/issues) with the log lines that mention `alexa`. Leave out tokens, secrets and your address.

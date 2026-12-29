@@ -75,7 +75,7 @@ As telas da Amazon mudam de vez em quando. A [documentação do Home Assistant](
 
 ## Se algo falhar
 
-**Onde olhar:** na Lambda, em **Monitor → View CloudWatch logs**. Cada pedido deixa uma linha, sem tokens.
+**Onde olhar:** na Lambda, em **Monitor → View CloudWatch logs**. Cada pedido deixa uma linha, sem tokens. No Home Assistant, veja **Configurações → Reparos** e o aviso no topo do painel Alexa.
 
 | Sintoma | Causa |
 |---|---|
@@ -83,6 +83,7 @@ As telas da Amazon mudam de vez em quando. A [documentação do Home Assistant](
 | `CERTIFICATE_VERIFY_FAILED` | O certificado do seu endereço é inválido ou está incompleto |
 | `could not reach Home Assistant` | `HA_URL` errada ou firewall no caminho |
 | Nenhuma linha | Gatilho, região ou ARN errado |
+| A voz funciona, mas as mudanças não chegam à Alexa | O Home Assistant não alcança `api.amazonalexa.com` ou `api.amazon.com`. Confira o firewall e os bloqueadores de DNS |
 | A voz funciona, mas o painel pede para revincular a skill | A autorização nunca chegou, veja abaixo |
 
 **Autorização que nunca chega.** Quando a skill é ativada, a Alexa envia um pedido `AcceptGrant`, que a Lambda precisa repassar. Alguns scripts respondem por conta própria: a vinculação parece funcionar, mas o Home Assistant nunca é autorizado. Para conferir, abra **Ferramentas de desenvolvedor → Eventos** no Home Assistant, escute `alexa_smart_home` e ative a skill de novo. Precisa aparecer um evento com `name: AcceptGrant`. Se não aparecer, use a Lambda deste repositório e confirme que **Send Alexa Events** está ligado.

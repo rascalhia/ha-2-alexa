@@ -700,3 +700,20 @@ async def test_rename_swaps_the_device_in_alexa(hass, hass_storage, aioclient_mo
     await hass.async_block_till_done()
     hass.states.async_set("switch.novo", "on")
     assert await later(hass, aioclient_mock, 11) == {"DeleteReport": ["switch#velho"], "AddOrUpdateReport": ["switch#novo"]}
+
+
+async def test_status_follows_the_retry(hass, hass_ws_client, hass_storage, hass_admin_user, aioclient_mock):
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, exc=TimeoutError)
+    await start(hass, entry_with({"switch.luz_sala": {"expose": True}}))
+    ws = await hass_ws_client(hass)
+    ok = {"standby": False, "can_sync": True, "needs_relink": False, "updates_stopped": False, "pending": 0, "refused": []}
+    assert await send(ws, type="ha2alexa/status") == ok
+    await send(ws, type="ha2alexa/update", changes={"switch.luz_sala": {"expose": False}})
+    assert await send(ws, type="ha2alexa/status") == ok | {"pending": 1}
+    assert ok.keys() <= (await send(ws, type="ha2alexa/list")).keys()
+    await later(hass, aioclient_mock)
+    assert await send(ws, type="ha2alexa/status") == ok
+    hass_admin_user.groups = []
+    await ws.send_json_auto_id({"type": "ha2alexa/status"})
+    assert (await ws.receive_json())["error"]["code"] == "unauthorized"
