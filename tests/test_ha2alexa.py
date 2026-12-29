@@ -12,8 +12,9 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 from custom_components.ha2alexa import DATA_VIEW_REGISTERED, DATA_YAML_ACTIVE
 from custom_components.ha2alexa.diagnostics import async_get_config_entry_diagnostics
 from homeassistant.components import alexa
+from homeassistant.const import EntityCategory
 from homeassistant.core import CoreState
-from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -853,3 +854,60 @@ async def test_silence_and_few_writes(hass, hass_ws_client, hass_client, freezer
     assert config.async_connection()["incoming"]["state"] == "ok"
     freezer.tick(86400)
     assert config.async_connection()["incoming"]["state"] == "quiet"
+
+
+async def test_new_entities(hass, hass_ws_client, freezer):
+    registry, devices = er.async_get(hass), dr.async_get(hass)
+    add = lambda domain, key, **kw: registry.async_get_or_create(domain, "t", key, suggested_object_id=key, **kw)
+    add("switch", "before")
+    freezer.tick(60)
+    entry = entry_with({}, creds=False)
+    await start(hass, entry)
+    ws = await hass_ws_client(hass)
+
+    async def new():
+        return {e["entity_id"] for e in (await send(ws, type="ha2alexa/list"))["entities"] if e["new"]}
+
+    # Installing or updating the integration announces nothing
+    assert await new() == set()
+
+    freezer.tick(60)
+    owner = MockConfigEntry(domain="t")
+    owner.add_to_hass(hass)
+    device = devices.async_get_or_create(config_entry_id=owner.entry_id, identifiers={("t", "1")}, name="Tomada nova")
+    add("switch", "plug", device_id=device.id, config_entry=owner)
+    add("light", "led")
+    add("script", "exposed")
+    add("sensor", "power")
+    add("button", "restart")
+    add("switch", "child_lock", entity_category=EntityCategory.CONFIG)
+    add("switch", "hidden", hidden_by=er.RegistryEntryHider.USER)
+    for eid in ("switch.before", "switch.plug", "light.led", "script.exposed", "sensor.power", "button.restart", "switch.child_lock", "switch.hidden"):
+        hass.states.async_set(eid, "off")
+    assert await new() == {"switch.plug", "light.led", "script.exposed"}
+    rows = {e["entity_id"]: e for e in (await send(ws, type="ha2alexa/list"))["entities"]}
+    assert rows["switch.plug"]["device"] == "Tomada nova"
+    assert rows["light.led"]["device"] is None
+
+    # They wait for a decision, even across a reload
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(await new()) == 3
+
+    await send(ws, type="ha2alexa/update", changes={"script.exposed": {"expose": True}}, ignore=["light.led", "switch.never_existed"])
+    assert await new() == {"switch.plug"}
+    assert "light.led" not in entry.options["entities"]
+    assert registry.async_get("light.led")
+
+    # Ignoring outlives a rename and other saves, and does not stop it from being exposed
+    registry.async_update_entity("light.led", new_entity_id="light.strip")
+    hass.states.async_set("light.strip", "off")
+    await hass.async_block_till_done()
+    await send(ws, type="ha2alexa/update", changes={})
+    assert await new() == {"switch.plug"}
+    await send(ws, type="ha2alexa/update", changes={"light.strip": {"expose": True}})
+    assert entry.options["entities"]["light.strip"]["expose"]
+
+    # Switched off again, it was already decided on
+    await send(ws, type="ha2alexa/update", changes={"script.exposed": {"expose": False}})
+    assert await new() == {"switch.plug"}

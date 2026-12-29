@@ -20,6 +20,7 @@ HA2Alexa replaces the `alexa: smart_home:` section of `configuration.yaml` for p
 - **Alexa is updated when you save**, with no device discovery.
 - **State changes are reported right away**, wherever they come from: a wall switch, an automation or Home Assistant itself.
 - **Nothing is lost offline:** a change that does not reach Alexa is kept and sent again, even after a restart.
+- **Points out what is new:** entities added to Home Assistant wait in their own tab until you expose or ignore them.
 - **Cleans up on your terms:** entities deleted from Home Assistant are listed apart, for you to forget.
 - **Imports your YAML**, including filters and globs, without changing the Lambda.
 - **Tells you what is wrong:** missing authorization, refused devices and repeated names. What needs you also shows up in Home Assistant's **Repairs**.
@@ -59,11 +60,14 @@ Without HACS, copy `custom_components/ha2alexa` to `/config/custom_components/`.
 
 **Alexa cannot be reached.** The change is saved and waits. The integration tries again after 1, 2, 4 minutes and so on, up to once an hour, and also when you save something else. The panel says how many changes are waiting, and the notice goes away by itself.
 
+**You added a device.** Its entities show up in the **New** tab, grouped by device, until you expose or ignore them. The tab has only what people usually control by voice: switches, lights, climate, fans, covers, media players, locks, vacuums, scenes, scripts and toggles. Everything else is still in **All**, and so is what you ignore. Entities without a unique ID and devices that you remove and add again are not shown as new.
+
 **An entity was deleted from Home Assistant.** It goes to the **Not found** tab. **Forget** removes it from the list and from Alexa when you save, and can be undone until then.
 
 **Alexa refuses a device or stops accepting updates.** A notice in **Settings → Repairs** says which device or what to do, so you do not have to open the panel to find out.
 
 <p>
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-new.png" width="270" alt="New tab, with one entity about to be exposed and another ignored">
   <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-forget.png" width="270" alt="Not found tab, with one entity about to be forgotten">
   <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-repairs.png" width="270" alt="Repairs notice listing a device that Alexa refused">
 </p>

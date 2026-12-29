@@ -20,6 +20,7 @@ O HA2Alexa substitui a seção `alexa: smart_home:` do `configuration.yaml` para
 - **A Alexa é atualizada ao salvar**, sem descobrir dispositivos.
 - **Mudanças de estado avisadas na hora**, venham de onde vierem: interruptor da parede, automação ou o próprio Home Assistant.
 - **Nada se perde sem conexão:** a mudança que não chega à Alexa fica guardada e é reenviada, mesmo depois de reiniciar.
+- **Mostra o que é novo:** entidades adicionadas ao Home Assistant esperam em uma aba própria até você expor ou ignorar.
 - **Limpeza sob o seu controle:** entidades apagadas do Home Assistant ficam separadas, para você esquecer.
 - **Importa o seu YAML**, inclusive filtros e globs, sem mexer na Lambda.
 - **Diz o que está errado:** autorização faltando, dispositivos recusados e nomes repetidos. O que depende de você também aparece nos **Reparos** do Home Assistant.
@@ -59,11 +60,14 @@ Sem o HACS, copie `custom_components/ha2alexa` para `/config/custom_components/`
 
 **A Alexa não pôde ser alcançada.** A mudança fica salva e espera. A integração tenta de novo em 1, 2, 4 minutos e assim por diante, até uma vez por hora, e também quando você salva outra coisa. O painel diz quantas mudanças estão esperando, e o aviso some sozinho.
 
+**Você adicionou um aparelho.** As entidades dele aparecem na aba **Novos**, agrupadas por aparelho, até você expor ou ignorar. A aba traz só o que se costuma controlar por voz: interruptores, luzes, climatização, ventiladores, persianas, reprodutores de mídia, fechaduras, aspiradores, cenas, scripts e botões de alternância. O resto continua em **Todos**, inclusive o que você ignorar. Entidades sem ID único e aparelhos removidos e adicionados de novo não aparecem como novos.
+
 **Uma entidade foi apagada do Home Assistant.** Ela vai para a aba **Não encontrados**. **Esquecer** a tira da lista e da Alexa ao salvar, e dá para desfazer até lá.
 
 **A Alexa recusou um dispositivo ou parou de aceitar os avisos.** Um aviso em **Configurações → Reparos** diz qual é o dispositivo ou o que fazer, sem você precisar abrir o painel para descobrir.
 
 <p>
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-new.pt-BR.png" width="270" alt="Aba Novos, com uma entidade prestes a ser exposta e outra ignorada">
   <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-forget.pt-BR.png" width="270" alt="Aba Não encontrados, com uma entidade prestes a ser esquecida">
   <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-repairs.pt-BR.png" width="270" alt="Aviso nos Reparos com um dispositivo recusado pela Alexa">
 </p>
