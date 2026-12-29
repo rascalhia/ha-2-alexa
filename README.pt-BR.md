@@ -64,6 +64,8 @@ Sem o HACS, copie `custom_components/ha2alexa` para `/config/custom_components/`
 
 **Uma entidade foi apagada do Home Assistant.** Ela vai para a aba **Não encontrados**. **Esquecer** a tira da lista e da Alexa ao salvar, e dá para desfazer até lá.
 
+Se você usa o [Spook](https://spook.boo), ele avisa nos Reparos que a integração usa entidades que sumiram. Esqueça essas entidades no painel e salve: o aviso some sozinho.
+
 **A Alexa recusou um dispositivo ou parou de aceitar os avisos.** Um aviso em **Configurações → Reparos** diz qual é o dispositivo ou o que fazer, sem você precisar abrir o painel para descobrir.
 
 <p>

@@ -174,6 +174,7 @@ const GOOD = ["ok"];
 const NEUTRAL = ["idle", "no_credentials", "waiting"];
 const PAGE = 100;
 const STATUS_INTERVAL = 10000;
+const RELOAD_DELAY = 2000;
 const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const el = (tag, props = {}, ...kids) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -203,6 +204,8 @@ input[type=text],input[type=search],select{min-width:0;height:44px;padding:0 12p
   border-radius:8px;background:var(--field);font-size:16px}
 option{background:var(--card-background-color);color:var(--primary-text-color)}
 .tabs{display:flex;gap:4px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.strip{display:flex;gap:4px;min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.strip button{flex:none;white-space:nowrap} .strip button:focus-visible{outline-offset:-2px}
 .tabs [aria-selected=true]{color:var(--primary-color);box-shadow:inset 0 -2px var(--primary-color);border-radius:0}
 .tabs .bulk{margin-left:auto;color:var(--primary-color)}
 .list{background:var(--card-background-color);border-radius:12px;border:1px solid var(--b);overflow:hidden}
@@ -234,7 +237,7 @@ option{background:var(--card-background-color);color:var(--primary-text-color)}
 .bar .calm{color:var(--secondary-text-color)}
 .group{font-size:14px;font-weight:500;margin:0;padding:12px 12px 4px} .row+.group{border-top:1px solid var(--b)}
 .primary{background:var(--primary-color);color:var(--text-primary-color,#fff)}
-@media(max-width:520px){.edit{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.strip button{padding:0 10px}.edit{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:760px){.row.on{grid-template-columns:44px minmax(0,1fr) minmax(0,1.3fr)}.row.on .edit{grid-column:3}
   .row.on .warn,.row.on .gone{grid-column:3}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -274,14 +277,15 @@ class HA2AlexaPanel extends HTMLElement {
     this.$domain = el("select", { onchange: (e) => this._filter({ _domain: e.target.value }) });
     this.$domain.setAttribute("aria-label", t.domains);
     this.$tabs = {};
-    const tabs = el("div", { className: "tabs" });
+    const strip = el("div", { className: "strip" });
+    strip.setAttribute("role", "tablist");
     for (const key of ["exposed", "new", "all", "connection", "gone"]) {
       this.$tabs[key] = el("button", { onclick: () => this._filter({ _tab: key }) });
       this.$tabs[key].setAttribute("role", "tab");
-      tabs.append(this.$tabs[key]);
+      strip.append(this.$tabs[key]);
     }
     this.$bulk = el("button", { className: "bulk", onclick: () => this._bulk() });
-    tabs.append(this.$bulk);
+    const tabs = el("div", { className: "tabs" }, strip, this.$bulk);
     this.$list = el("div", { className: "list" });
     this.$conn = el("div", { hidden: true });
     this.$tools = el("div", { className: "tools" }, this.$search, this.$domain);
@@ -300,39 +304,86 @@ class HA2AlexaPanel extends HTMLElement {
       el("main", {}, this.$note, this.$tools, tabs, this.$list, this.$more, this.$conn),
       this.$bar,
     );
+    this._subscribe();
     this._load();
   }
 
   connectedCallback() {
     this._onVisible = () => { if (!document.hidden) this._resume(); };
     document.addEventListener("visibilitychange", this._onVisible);
+    this._subscribe();
     if (this._loaded) this._resume();
   }
 
   disconnectedCallback() {
+    this._unsubscribe?.();
+    clearTimeout(this._reload);
     document.removeEventListener("visibilitychange", this._onVisible);
     clearTimeout(this._poll);
     clearTimeout(this._connPoll);
+  }
+
+  /* Entities come and go while the panel is open, and all at once when Home Assistant restarts. */
+  _subscribe() {
+    if (!this._hass || !this.isConnected || this._unsubscribe) return;
+    const { connection } = this._hass;
+    const ready = () => this._changed();
+    connection.addEventListener("ready", ready);
+    const events = connection.subscribeEvents(({ data }) => {
+      if (data.action !== "update" || data.old_entity_id) this._changed();
+    }, "entity_registry_updated");
+    events.catch(() => {}); // without it, the list is still refreshed on return
+    this._unsubscribe = () => {
+      connection.removeEventListener("ready", ready);
+      events.then((stop) => stop()).catch(() => {});
+      this._unsubscribe = null;
+    };
+  }
+
+  /* A device brings several entities, whose states show up a moment later. */
+  _changed(delay = RELOAD_DELAY) {
+    this._stale = true;
+    clearTimeout(this._reload);
+    this._reload = setTimeout(async () => {
+      if (document.hidden) return; // resumes when the page is shown again
+      if (this._editing()) return this._changed(STATUS_INTERVAL);
+      this._stale = false;
+      if (!(await this._load(true)) && this.isConnected) this._changed(STATUS_INTERVAL);
+    }, delay);
+  }
+
+  _editing() {
+    return this._busy || this._draft.size > 0 || Boolean(this.shadowRoot.activeElement?.matches("input[type=text], select"));
   }
 
   /* Phones keep the page alive for days: refresh on return, but never over an edit. */
   _resume() {
     if (!this._loaded || this._busy) return;
     if (this._tab === "connection") this._loadConnection();
-    const typing = this.shadowRoot.activeElement?.matches("input[type=text], select");
-    if (this._draft.size || typing) this._checkStatus();
-    else this._load(true);
+    if (!this._editing()) this._load(true);
+    else {
+      this._checkStatus();
+      if (this._stale) this._changed();
+    }
   }
 
   async _load(quiet = false) {
+    let data;
     try {
-      this._data = await this._hass.callWS({ type: "ha2alexa/list" });
+      data = await this._hass.callWS({ type: "ha2alexa/list" });
     } catch (err) {
       if (quiet) this._schedule();
       else this._toast(this.t.error + (err.message || err));
-      return;
+      return false;
     }
-    const { entities, categories } = this._data;
+    // Something may have been edited while the answer was on its way
+    if (quiet && this._editing()) {
+      this._changed(STATUS_INTERVAL);
+      return true;
+    }
+    this._stale = false;
+    this._data = data;
+    const { entities, categories } = data;
     this._byId = new Map(entities.map((e) => [e.entity_id, e]));
     this._showStatus(this._data);
     this._types = categories.map((c) => [c, this._typeLabel(c)]).sort((a, b) => a[1].localeCompare(b[1]));
@@ -344,6 +395,7 @@ class HA2AlexaPanel extends HTMLElement {
     if (this._tab === "new" && !entities.some((e) => e.new)) this._tab = "exposed";
     this._loaded = true;
     this._render();
+    return true;
   }
 
   _showStatus({ standby, can_sync, needs_relink, updates_stopped, pending, refused }) {
@@ -413,6 +465,7 @@ class HA2AlexaPanel extends HTMLElement {
     Object.assign(this, change);
     this._limit = PAGE;
     this._render();
+    if (change._tab) this.$tabs[change._tab].scrollIntoView({ block: "nearest", inline: "nearest" });
     if (entering) {
       this.$conn.replaceChildren();
       this._loadConnection();
