@@ -16,10 +16,11 @@ from homeassistant.helpers import (
     issue_registry as ir,
 )
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from . import websocket
-from .const import CONF_ENTITIES, DOMAIN, ISSUE_YAML, PANEL_URL_PATH, STATIC_URL
+from .const import CONF_ENTITIES, CONF_NEW_SINCE, DOMAIN, ISSUE_YAML, PANEL_URL_PATH, STATIC_URL
 from .exposure import ManagedAlexaConfig
 from .http import ManagedSmartHomeView
 
@@ -54,6 +55,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: HA2AlexaConfigEntry) -> bool:
     """Set up from a config entry."""
+    if CONF_NEW_SINCE not in entry.options:
+        # What is already there when this starts counting is not new
+        hass.config_entries.async_update_entry(
+            entry,
+            options={**entry.options, CONF_NEW_SINCE: dt_util.utcnow().isoformat()},
+        )
     alexa_config = ManagedAlexaConfig(hass, entry)
     await alexa_config.async_initialize()
     entry.runtime_data = alexa_config

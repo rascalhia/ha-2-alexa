@@ -8,6 +8,9 @@ const TEXT = {
     relink: "A Alexa ainda não autorizou os avisos automáticos. No app da Alexa, desative e ative a skill, entrando com o login do Home Assistant. Depois toque em Reenviar tudo. Isso pode esvaziar grupos e rotinas. Se o aviso continuar, a sua Lambda pode não estar repassando a autorização: veja o guia da Lambda no repositório do HA2Alexa.",
     stopped: "A Alexa parou de aceitar os avisos. Toque em Reenviar tudo. Se falhar, veja o que fazer em Configurações → Reparos.",
     pending: (n) => `${n} ${n === 1 ? "mudança ainda não chegou" : "mudanças ainda não chegaram"} à Alexa. A integração vai tentar de novo sozinha.`,
+    new: "Novos", ignore: "Ignorar", ignoreRow: "Sai desta aba ao salvar. Continua em Todos.",
+    ignoreShown: (n) => `Ignorar ${n} desta lista`, noDevice: "Sem aparelho",
+    ignoring: (n) => `${n} ${n === 1 ? "será ignorado" : "serão ignorados"}, sem sair de Todos`,
     connection: "Conexão", guide: "Ver o guia", commands: "Últimos comandos",
     commandsNote: "Só na memória: some ao reiniciar o Home Assistant.",
     noCommands: "Nenhum comando desde que o Home Assistant iniciou. Peça algo à Alexa.",
@@ -27,7 +30,7 @@ const TEXT = {
       never: "Chega quando a skill é ativada no app da Alexa.",
     },
     outgoing: {
-      ok: "Todas as mudanças chegaram.", idle: "Nenhuma mudança foi enviada ainda.",
+      ok: "Todas as mudanças chegaram.", idle: "Nenhum envio registrado ainda. Toque em Reenviar tudo para testar.",
       no_credentials: "Desligado. Depois de mudar algo, diga “Alexa, descobrir dispositivos”.",
       waiting: "Esperando a autorização da Alexa.",
       pending: (n) => `${n} ${n === 1 ? "mudança esperando" : "mudanças esperando"}. Nova tentativa automática.`,
@@ -38,7 +41,7 @@ const TEXT = {
       not_exposed: "Não está mais exposto", missing: "Não existe no Home Assistant",
       unavailable: "Estava indisponível, então nada aconteceu", grant_failed: "A troca do código falhou", error: "Erro",
     },
-    sent: (n) => `${n} ${n === 1 ? "dispositivo" : "dispositivos"}`, noAnswer: "Não foi possível ler a conexão agora.",
+    sent: (n) => `${n} ${n === 1 ? "dispositivo" : "dispositivos"}`, lastSent: (ago) => `Último envio aceito: ${ago}.`, noAnswer: "Não foi possível ler a conexão agora.",
     save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
     leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
     missing: "Indisponível no Home Assistant agora", refusedRow: "A Alexa recusou este dispositivo. Detalhes no log.", duplicate: "Nome repetido: a Alexa pode se confundir",
@@ -67,6 +70,9 @@ const TEXT = {
     relink: "Alexa has not authorized automatic updates yet. In the Alexa app, disable and enable the skill, signing in to Home Assistant. Then tap Resend all. This can empty groups and routines. If this notice stays, your Lambda may not be forwarding the authorization: see the Lambda guide in the HA2Alexa repository.",
     stopped: "Alexa stopped accepting updates. Tap Resend all. If it fails, see what to do in Settings → Repairs.",
     pending: (n) => `${n} ${n === 1 ? "change has" : "changes have"} not reached Alexa yet. It will be tried again automatically.`,
+    new: "New", ignore: "Ignore", ignoreRow: "Leaves this tab when you save. It stays in All.",
+    ignoreShown: (n) => `Ignore ${n} from this list`, noDevice: "No device",
+    ignoring: (n) => `${n} will be ignored, but ${n === 1 ? "stays" : "stay"} in All`,
     connection: "Connection", guide: "See the guide", commands: "Last commands",
     commandsNote: "In memory only: gone when Home Assistant restarts.",
     noCommands: "No commands since Home Assistant started. Ask Alexa for something.",
@@ -86,7 +92,7 @@ const TEXT = {
       never: "Arrives when the skill is enabled in the Alexa app.",
     },
     outgoing: {
-      ok: "Every change has arrived.", idle: "No change has been sent yet.",
+      ok: "Every change has arrived.", idle: "No update recorded yet. Tap Resend all to test.",
       no_credentials: "Off. After changing something, say “Alexa, discover devices”.",
       waiting: "Waiting for Alexa's authorization.",
       pending: (n) => `${n} ${n === 1 ? "change" : "changes"} waiting. It will be tried again automatically.`,
@@ -97,7 +103,7 @@ const TEXT = {
       not_exposed: "No longer exposed", missing: "Does not exist in Home Assistant",
       unavailable: "Was unavailable, so nothing happened", grant_failed: "Exchanging the code failed", error: "Error",
     },
-    sent: (n) => `${n} ${n === 1 ? "device" : "devices"}`, noAnswer: "The connection could not be read right now.",
+    sent: (n) => `${n} ${n === 1 ? "device" : "devices"}`, lastSent: (ago) => `Last accepted update: ${ago}.`, noAnswer: "The connection could not be read right now.",
     save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
     leaving: (n) => `${n} will leave Alexa, including groups and routines`,
     missing: "Not available in Home Assistant right now", refusedRow: "Alexa refused this device. Details in the log.", duplicate: "Repeated name: Alexa may get confused",
@@ -207,6 +213,7 @@ option{background:var(--card-background-color);color:var(--primary-text-color)}
 .warn{grid-column:2;color:var(--error-color,#db4437);font-size:13px}
 .gone{grid-column:2;display:flex;align-items:center;gap:8px;color:var(--secondary-text-color);font-size:13px}
 .gone span{flex:1} .gone button{color:var(--primary-color)}
+.compact{grid-template-columns:44px minmax(0,1fr) auto} .compact .gone{grid-area:1/3}
 .sw{appearance:none;width:44px;height:26px;border-radius:13px;background:var(--disabled-text-color,#999);margin:0;
   position:relative;cursor:pointer;transition:background .15s}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
@@ -224,6 +231,8 @@ option{background:var(--card-background-color);color:var(--primary-text-color)}
   background:var(--card-background-color);border:1px solid var(--b);border-radius:12px;padding:10px 12px;
   box-shadow:0 4px 16px rgba(0,0,0,.35);display:flex;align-items:center;gap:8px}
 .bar .msg{flex:1;line-height:1.3} .bar small{display:block;color:var(--error-color,#db4437)}
+.bar .calm{color:var(--secondary-text-color)}
+.group{font-size:14px;font-weight:500;margin:0;padding:12px 12px 4px} .row+.group{border-top:1px solid var(--b)}
 .primary{background:var(--primary-color);color:var(--text-primary-color,#fff)}
 @media(max-width:520px){.edit{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:760px){.row.on{grid-template-columns:44px minmax(0,1fr) minmax(0,1.3fr)}.row.on .edit{grid-column:3}
@@ -235,7 +244,7 @@ class HA2AlexaPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
-    this._draft = new Map(); // entity_id -> {expose, name, category, forget}
+    this._draft = new Map(); // entity_id -> {expose, name, category, forget, ignore}
     this._tab = "exposed";
     this._limit = PAGE;
     this._query = "";
@@ -266,7 +275,7 @@ class HA2AlexaPanel extends HTMLElement {
     this.$domain.setAttribute("aria-label", t.domains);
     this.$tabs = {};
     const tabs = el("div", { className: "tabs" });
-    for (const key of ["exposed", "all", "connection", "gone"]) {
+    for (const key of ["exposed", "new", "all", "connection", "gone"]) {
       this.$tabs[key] = el("button", { onclick: () => this._filter({ _tab: key }) });
       this.$tabs[key].setAttribute("role", "tab");
       tabs.append(this.$tabs[key]);
@@ -332,6 +341,7 @@ class HA2AlexaPanel extends HTMLElement {
     entities.sort((a, b) => rest(a) - rest(b));
     if (!this._loaded && !entities.some((e) => e.expose)) this._tab = "all";
     if (this._tab === "gone" && !entities.some((e) => e.gone)) this._tab = "all";
+    if (this._tab === "new" && !entities.some((e) => e.new)) this._tab = "exposed";
     this._loaded = true;
     this._render();
   }
@@ -381,7 +391,7 @@ class HA2AlexaPanel extends HTMLElement {
 
   _set(e, change) {
     const next = { ...this._value(e), ...change };
-    const same = !next.forget && next.expose === e.expose && next.name.trim() === e.name && next.category === e.category;
+    const same = !next.forget && !next.ignore && next.expose === e.expose && next.name.trim() === e.name && next.category === e.category;
     if (same) this._draft.delete(e.entity_id);
     else this._draft.set(e.entity_id, next);
   }
@@ -389,6 +399,12 @@ class HA2AlexaPanel extends HTMLElement {
   /* Like any other change, it only happens on save and can be undone until then. */
   _forget(e, on) {
     if (on) this._draft.set(e.entity_id, { ...this._value(e), expose: false, forget: true });
+    else this._draft.delete(e.entity_id);
+  }
+
+  /* Not the same as forgetting: the entity exists, it just stops being announced. */
+  _ignore(e, on) {
+    if (on) this._draft.set(e.entity_id, { ...this._value(e), expose: false, ignore: true });
     else this._draft.delete(e.entity_id);
   }
 
@@ -430,7 +446,10 @@ class HA2AlexaPanel extends HTMLElement {
       if (!info.standby && ["incoming.never", "authorization.not_received", "authorization.exchange_failed"].includes(`${part}.${state}`)) {
         detail.append(" ", el("a", { href: GUIDE + (this._pt ? "setup.pt-BR.md" : "setup.md"), target: "_blank", rel: "noreferrer", textContent: t.guide }));
       }
-      return this._connRow(kind, node, at && this._ago(at), at);
+      // Beside a warning, the time of the last success would read as that of the failure
+      const late = part === "outgoing" && kind !== "good" && at;
+      if (late) detail.append(" ", t.lastSent(this._ago(at)));
+      return this._connRow(kind, node, at && this._ago(at), late ? null : at);
     });
     const commands = info.commands.map((c) => {
       const action = (this._pt && ACTIONS_PT[c.action]) || (c.action || "?").replace(/(?<=[a-z])(?=[A-Z])/g, " ");
@@ -476,6 +495,7 @@ class HA2AlexaPanel extends HTMLElement {
     // Something just switched off stays visible until saved, so it can be undone
     if (this._tab === "exposed") return e.expose || this._value(e).expose;
     if (this._tab === "gone") return e.gone;
+    if (this._tab === "new") return e.new;
     return !e.auxiliary || e.expose || Boolean(this._query);
   }
 
@@ -500,11 +520,16 @@ class HA2AlexaPanel extends HTMLElement {
   }
 
   _shown() {
-    return this._data.entities.filter((e) => {
+    const shown = this._data.entities.filter((e) => {
       if (!this._inTab(e)) return false;
       if (this._domain && !e.entity_id.startsWith(this._domain + ".")) return false;
       return !this._query || plain([e.default_name, this._value(e).name, e.area || "", e.entity_id].join(" ")).includes(this._query);
     });
+    if (this._tab !== "new") return shown;
+    // Newest device first, with everything it brought together
+    const latest = new Map();
+    for (const e of shown) if (!(latest.get(e.device) > e.created)) latest.set(e.device, e.created);
+    return shown.sort((a, b) => (a.device === b.device ? 0 : latest.get(b.device).localeCompare(latest.get(a.device)) || (a.device || "").localeCompare(b.device || "")));
   }
 
   _render() {
@@ -518,17 +543,29 @@ class HA2AlexaPanel extends HTMLElement {
     const shown = connection ? [] : this._shown();
     const exposed = this._data.entities.filter((e) => this._value(e).expose).length;
     const gone = this._data.entities.filter((e) => e.gone).length;
+    const fresh = this._data.entities.filter((e) => e.new).length;
     this.$tabs.gone.hidden = !gone;
+    this.$tabs.new.hidden = !fresh;
     for (const [key, tab] of Object.entries(this.$tabs)) {
-      tab.textContent = key === "exposed" ? `${t.exposed} (${exposed})` : key === "gone" ? `${t.gone} (${gone})` : t[key];
+      tab.textContent = key === "exposed" ? `${t.exposed} (${exposed})` : key === "gone" ? `${t.gone} (${gone})` : key === "new" ? `${t.new} (${fresh})` : t[key];
       tab.setAttribute("aria-selected", key === this._tab);
     }
     const pending = connection ? 0 : this._pending().length;
     const forget = this._tab === "gone";
-    this.$bulk.hidden = !pending || !(forget || (this._tab === "all" && (this._query || this._domain)));
-    this.$bulk.textContent = forget ? t.forgetShown(pending) : t.exposeShown(pending);
+    const ignore = this._tab === "new";
+    this.$bulk.hidden = !pending || !(forget || ignore || (this._tab === "all" && (this._query || this._domain)));
+    this.$bulk.textContent = forget ? t.forgetShown(pending) : ignore ? t.ignoreShown(pending) : t.exposeShown(pending);
     this._warns = [];
-    this.$list.replaceChildren(...shown.slice(0, this._limit).map((e) => this._row(e)));
+    const rows = [];
+    let group;
+    for (const e of shown.slice(0, this._limit)) {
+      if (ignore && e.device !== group) {
+        group = e.device;
+        rows.push(el("h2", { className: "group", textContent: group || t.noDevice }));
+      }
+      rows.push(this._row(e));
+    }
+    this.$list.replaceChildren(...rows);
     if (!shown.length) {
       const none = this._tab === "exposed" && !this._query && !this._domain;
       this.$list.append(el("div", { className: "empty", textContent: none ? t.emptyExposed : t.empty }));
@@ -543,13 +580,15 @@ class HA2AlexaPanel extends HTMLElement {
     const v = this._value(e);
     const id = "x-" + e.entity_id;
     const toggle = el("input", { type: "checkbox", className: "sw", id, checked: v.expose, onchange: (ev) => {
-      this._set(e, { expose: ev.target.checked, forget: false });
+      this._set(e, { expose: ev.target.checked, forget: false, ignore: false });
       this._render();
       this.shadowRoot.getElementById(id)?.focus();
     } });
     toggle.setAttribute("role", "switch");
     const who = el("label", { className: "who", htmlFor: id }, (e.gone && e.name) || e.default_name,
       el("small", { textContent: [e.area, e.entity_id].filter(Boolean).join(" · ") }));
+    const fresh = this._tab === "new";
+    if (fresh) who.lastChild.append(` · ${this._ago(e.created)}`);
     const row = el("div", { className: "row" + (v.expose ? " on" : "") }, toggle, who);
     if (v.expose) {
       const name = el("input", { type: "text", value: v.name, placeholder: e.default_name, maxLength: 128,
@@ -564,14 +603,17 @@ class HA2AlexaPanel extends HTMLElement {
       this._warns.push([e, warn]);
       row.append(el("div", { className: "edit" }, name, type), warn);
     }
-    if (e.gone) {
-      const button = el("button", { id: "f-" + e.entity_id, textContent: v.forget ? t.undo : t.forget, onclick: () => {
-        this._forget(e, !v.forget);
+    if (e.gone || (fresh && !v.expose)) {
+      const [done, action, apply] = e.gone ? [v.forget, t.forget, "_forget"] : [v.ignore, t.ignore, "_ignore"];
+      const text = e.gone ? (done ? t.forgetRow : t.goneRow) : done ? t.ignoreRow : "";
+      const button = el("button", { id: "f-" + e.entity_id, textContent: done ? t.undo : action, onclick: () => {
+        this[apply](e, !done);
         this._render();
         this.shadowRoot.getElementById("f-" + e.entity_id)?.focus();
       } });
       button.setAttribute("aria-label", `${button.textContent}: ${e.name || e.default_name}`);
-      row.append(el("div", { className: "gone" }, el("span", { textContent: v.forget ? t.forgetRow : t.goneRow }), button));
+      row.append(el("div", { className: "gone" }, el("span", { textContent: text }), button));
+      row.classList.toggle("compact", !text);
     }
     return row;
   }
@@ -596,20 +638,24 @@ class HA2AlexaPanel extends HTMLElement {
       if (leaving) this.$msg.append(el("small", { textContent: t.leaving(leaving) }));
       const forgetting = [...this._draft.values()].filter((v) => v.forget).length;
       if (forgetting) this.$msg.append(el("small", { textContent: t.forgetting(forgetting) }));
+      const ignoring = [...this._draft.values()].filter((v) => v.ignore).length;
+      if (ignoring) this.$msg.append(el("small", { className: "calm", textContent: t.ignoring(ignoring) }));
       this.$bar.hidden = false;
     } else if (!this._toasting) this.$bar.hidden = true;
     this.$save.hidden = this.$discard.hidden = !n;
   }
 
-  /* What the bulk button would change: exposes, or forgets in the "not found" tab. */
+  /* What the bulk button would change: exposes, forgets what is gone or ignores what is new. */
   _pending() {
     const forget = this._tab === "gone";
+    if (this._tab === "new") return this._shown().filter((e) => !this._value(e).expose && !this._value(e).ignore);
     return this._shown().filter((e) => (forget ? !this._value(e).forget : !e.gone && !this._value(e).expose));
   }
 
   _bulk() {
     const forget = this._tab === "gone";
-    for (const e of this._pending()) forget ? this._forget(e, true) : this._set(e, { expose: true });
+    const ignore = this._tab === "new";
+    for (const e of this._pending()) forget ? this._forget(e, true) : ignore ? this._ignore(e, true) : this._set(e, { expose: true });
     this._render();
   }
 
@@ -621,8 +667,13 @@ class HA2AlexaPanel extends HTMLElement {
     try {
       const changes = {};
       const forgets = [];
-      for (const [id, { forget, ...change }] of sent) forget ? forgets.push(id) : (changes[id] = change);
-      const { sync, missing, kept } = await this._hass.callWS({ type: "ha2alexa/update", changes, forget: forgets });
+      const ignores = [];
+      for (const [id, { forget, ignore, ...change }] of sent) {
+        if (forget) forgets.push(id);
+        else if (ignore) ignores.push(id);
+        else changes[id] = change;
+      }
+      const { sync, missing, kept } = await this._hass.callWS({ type: "ha2alexa/update", changes, forget: forgets, ignore: ignores });
       // Keep anything edited while the save was running
       for (const [id, v] of sent) if (this._draft.get(id) === v) this._draft.delete(id);
       await this._load();

@@ -14,6 +14,26 @@ CONF_REFUSED: Final = "refused"
 CONF_PENDING: Final = "pending"
 # config_entry.options[CONF_ACTIVITY] = {what: when it last happened}
 CONF_ACTIVITY: Final = "activity"
+# Entities created after options[CONF_NEW_SINCE] are new until exposed or ignored.
+# Ignored ones are kept by registry id, which outlives a new entity_id.
+CONF_NEW_SINCE: Final = "new_since"
+CONF_IGNORED: Final = "ignored"
+
+# What people usually control by voice. Anything else would flood the "New" tab:
+# a single device can bring a dozen sensors, buttons and settings.
+VOICE_DOMAINS: Final = {
+    "climate",
+    "cover",
+    "fan",
+    "input_boolean",
+    "light",
+    "lock",
+    "media_player",
+    "scene",
+    "script",
+    "switch",
+    "vacuum",
+}
 
 ENDPOINTS: Final = {
     "https://api.amazonalexa.com/v3/events": "north_america",

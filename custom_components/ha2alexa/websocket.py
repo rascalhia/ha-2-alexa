@@ -20,8 +20,18 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.util import dt as dt_util
 
-from .const import CONF_CATEGORY, CONF_ENTITIES, CONF_EXPOSE, DOMAIN, MAX_NAME_LENGTH
+from .const import (
+    CONF_CATEGORY,
+    CONF_ENTITIES,
+    CONF_EXPOSE,
+    CONF_IGNORED,
+    CONF_NEW_SINCE,
+    DOMAIN,
+    MAX_NAME_LENGTH,
+    VOICE_DOMAINS,
+)
 from .exposure import ManagedAlexaConfig
 
 CATEGORIES = sorted(
@@ -140,19 +150,34 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
     saved: dict[str, dict[str, Any]] = entry.options.get(CONF_ENTITIES, {})
     entity_reg, device_reg = er.async_get(hass), dr.async_get(hass)
     area_reg = ar.async_get(hass)
+    since = dt_util.parse_datetime(entry.options.get(CONF_NEW_SINCE, ""))
+    ignored = set(entry.options.get(CONF_IGNORED, []))
 
     def _row(entity_id: str) -> dict[str, Any]:
         reg = entity_reg.async_get(entity_id)
-        area_id = reg.area_id if reg else None
-        if reg and not area_id and reg.device_id:
-            device = device_reg.async_get(reg.device_id)
-            area_id = device.area_id if device else None
+        device = (
+            device_reg.async_get(reg.device_id) if reg and reg.device_id else None
+        )
+        area_id = (reg.area_id if reg else None) or (device.area_id if device else None)
+        auxiliary = bool(reg and (reg.entity_category or reg.hidden_by))
         area = area_reg.async_get_area(area_id) if area_id else None
         settings = saved.get(entity_id, {})
         return {
             "entity_id": entity_id,
             "area": area.name if area else None,
-            "auxiliary": bool(reg and (reg.entity_category or reg.hidden_by)),
+            "auxiliary": auxiliary,
+            "device": (device.name_by_user or device.name) if device else None,
+            "created": reg.created_at.isoformat() if reg else None,
+            # Anything saved before was already decided on
+            "new": bool(
+                reg
+                and since
+                and reg.created_at > since
+                and reg.domain in VOICE_DOMAINS
+                and not auxiliary
+                and entity_id not in saved
+                and reg.id not in ignored
+            ),
             "expose": bool(settings.get(CONF_EXPOSE)),
             "refused": entity_id in config.refused,
             "name": settings.get(CONF_NAME) or "",
@@ -211,6 +236,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             )
         },
         vol.Optional("forget", default=[]): [cv.entity_id],
+        vol.Optional("ignore", default=[]): [cv.entity_id],
     }
 )
 @websocket_api.require_admin
@@ -244,9 +270,16 @@ async def ws_update(hass: HomeAssistant, connection, msg: dict[str, Any]) -> Non
         elif entities.pop(entity_id).get(CONF_EXPOSE):
             changed.append(entity_id)
 
-    hass.config_entries.async_update_entry(
-        entry, options={**entry.options, CONF_ENTITIES: entities}
-    )
+    options = {**entry.options, CONF_ENTITIES: entities}
+    if msg["ignore"]:
+        registry = er.async_get(hass)
+        ignored = set(entry.options.get(CONF_IGNORED, []))
+        ignored.update(
+            reg.id for e in msg["ignore"] if (reg := registry.async_get(e)) is not None
+        )
+        existing = {reg.id for reg in registry.entities.values()}
+        options[CONF_IGNORED] = sorted(ignored & existing)
+    hass.config_entries.async_update_entry(entry, options=options)
     config = entry.runtime_data
     config.async_load_entities(entry)
 
