@@ -71,11 +71,11 @@ As telas da Amazon mudam de vez em quando. A [documentação do Home Assistant](
 
 1. No app da Alexa, vá em **Mais → Skills e jogos → Suas skills → Dev**, abra a skill e ative.
 2. Entre com o usuário criado para a Alexa.
-3. No painel, toque em **Reenviar tudo**. "Tudo reenviado à Alexa" significa que está tudo funcionando.
+3. No painel, toque em **Reenviar tudo** e abra a aba **Conexão**. Três sinais de certo significam que está tudo funcionando.
 
 ## Se algo falhar
 
-**Onde olhar:** na Lambda, em **Monitor → View CloudWatch logs**. Cada pedido deixa uma linha, sem tokens. No Home Assistant, veja **Configurações → Reparos** e o aviso no topo do painel Alexa.
+**Onde olhar:** primeiro, na aba **Conexão** do painel Alexa, que diz qual parte está falhando. Se ela disser que nenhum pedido chegou, olhe na Lambda, em **Monitor → View CloudWatch logs**. Cada pedido deixa uma linha, sem tokens.
 
 | Sintoma | Causa |
 |---|---|
@@ -86,4 +86,4 @@ As telas da Amazon mudam de vez em quando. A [documentação do Home Assistant](
 | A voz funciona, mas as mudanças não chegam à Alexa | O Home Assistant não alcança `api.amazonalexa.com` ou `api.amazon.com`. Confira o firewall e os bloqueadores de DNS |
 | A voz funciona, mas o painel pede para revincular a skill | A autorização nunca chegou, veja abaixo |
 
-**Autorização que nunca chega.** Quando a skill é ativada, a Alexa envia um pedido `AcceptGrant`, que a Lambda precisa repassar. Alguns scripts respondem por conta própria: a vinculação parece funcionar, mas o Home Assistant nunca é autorizado. Para conferir, abra **Ferramentas de desenvolvedor → Eventos** no Home Assistant, escute `alexa_smart_home` e ative a skill de novo. Precisa aparecer um evento com `name: AcceptGrant`. Se não aparecer, use a Lambda deste repositório e confirme que **Send Alexa Events** está ligado.
+**Autorização que nunca chega.** Quando a skill é ativada, a Alexa envia um pedido `AcceptGrant`, que a Lambda precisa repassar. Alguns scripts respondem por conta própria: a vinculação parece funcionar, mas o Home Assistant nunca é autorizado. A aba **Conexão** avisa que os pedidos chegam, mas a autorização nunca chegou. Se ativar a skill de novo não mudar isso, use a Lambda deste repositório e confirme que **Send Alexa Events** está ligado.

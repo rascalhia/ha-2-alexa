@@ -37,6 +37,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.json import json_dumps
 from homeassistant.util import dt as dt_util
 
+from .activity import ACCEPTED, GRANT, GRANT_FAILED, REQUEST, Activity
 from .const import (
     CONF_CATEGORY,
     CONF_ENTITIES,
@@ -60,6 +61,8 @@ RETRY_AFTER_LINK = 10
 # one is worth telling the user about.
 RENEWAL_GRACE = timedelta(hours=1)
 MAX_LISTED = 10
+# Alexa asks for states every now and then, so a longer silence is suspicious
+QUIET_AFTER = timedelta(days=1)
 
 SYNC_OK = "ok"
 SYNC_FAILED = "failed"
@@ -88,6 +91,8 @@ class ManagedAlexaConfig(AlexaConfig):
             },
         )
         self._entry = entry
+        self.activity = Activity(hass, entry)
+        self._unreachable = False
         self._entities: dict[str, dict[str, Any]] = {}
         self._entity_config: dict[str, dict[str, Any]] = {}
         self.refused: set[str] = set(entry.options.get(CONF_REFUSED, []))
@@ -157,6 +162,7 @@ class ManagedAlexaConfig(AlexaConfig):
     @callback
     def async_deinitialize(self) -> None:
         """Stop the pending retries."""
+        self.activity.async_save()
         self._async_cancel_recover()
         self._async_cancel_retry()
         for issue_id in (ISSUE_UPDATES, ISSUE_REFUSED):
@@ -270,7 +276,11 @@ class ManagedAlexaConfig(AlexaConfig):
     async def async_accept_grant(self, code: str) -> str | None:
         """Accept the authorization Alexa sends when the skill is linked."""
         token = await super().async_accept_grant(code)
-        if token:
+        if not token:
+            self.activity.async_note(GRANT_FAILED)
+        else:
+            self.activity.async_note(GRANT)
+            self.activity.async_forget(GRANT_FAILED)
             self._renewal_failing_since = None
             self._async_note_accepted()
             self._retries = 0
@@ -371,6 +381,7 @@ class ManagedAlexaConfig(AlexaConfig):
 
     async def _async_send(self, upsert: list[str], remove: list[str]) -> str:
         results = set()
+        self._unreachable = False
         try:
             for send, ids in (
                 (async_send_delete_message, remove),
@@ -385,6 +396,7 @@ class ManagedAlexaConfig(AlexaConfig):
                     results.add(result)
         except Exception:  # noqa: BLE001 - never lose a saved change to a network error
             _LOGGER.exception("Could not send the device update to Alexa")
+            self._unreachable = True
             return SYNC_FAILED
         return SYNC_OK if SYNC_OK in results else SYNC_REFUSED
 
@@ -401,6 +413,7 @@ class ManagedAlexaConfig(AlexaConfig):
             if response.status == HTTPStatus.ACCEPTED:
                 self.refused.difference_update(ids)
                 self.pending.difference_update(ids)
+                self.activity.async_note(ACCEPTED)
                 return SYNC_OK
             error = await response.text()
             if INVALID_TOKEN not in error or last_try:
@@ -436,6 +449,52 @@ class ManagedAlexaConfig(AlexaConfig):
             sent = ENTITY_ADAPTERS[state.domain](self.hass, self, state)
             sent = json_dumps(sent.serialize_discovery())
         _LOGGER.error("Alexa refused %s: %s. Sent: %s", entity_id, error, sent)
+
+    @callback
+    def async_connection(self) -> dict[str, dict[str, Any]]:
+        """Return the state of each part of the connection, to find what is wrong."""
+        now = dt_util.utcnow()
+        requested = self.activity.at(REQUEST)
+        if not requested:
+            incoming = "never"
+        else:
+            incoming = "quiet" if now - requested >= QUIET_AFTER else "ok"
+
+        if not self.can_sync:
+            authorization = "no_credentials"
+        elif self.updates_stopped:
+            authorization = "stopped"
+        elif self._has_authorization:
+            authorization = "ok"
+        elif self.activity.at(GRANT_FAILED):
+            authorization = "exchange_failed"
+        else:
+            authorization = "not_received" if requested else "never"
+
+        if not self.can_sync:
+            outgoing = "no_credentials"
+        elif self.needs_relink:
+            outgoing = "waiting"
+        elif self.pending_count:
+            if self._unreachable:
+                outgoing = "unreachable"
+            else:
+                outgoing = "no_token" if self._renewal_failing_since else "pending"
+        else:
+            outgoing = "ok" if self.activity.at(ACCEPTED) else "idle"
+
+        def _at(what: str) -> str | None:
+            return when.isoformat() if (when := self.activity.at(what)) else None
+
+        return {
+            "incoming": {"state": incoming, "at": _at(REQUEST)},
+            "authorization": {"state": authorization, "at": _at(GRANT)},
+            "outgoing": {
+                "state": outgoing,
+                "at": _at(ACCEPTED),
+                "pending": self.pending_count,
+            },
+        }
 
     @callback
     def _async_no_token_reason(self) -> str:

@@ -23,6 +23,7 @@ O HA2Alexa substitui a seção `alexa: smart_home:` do `configuration.yaml` para
 - **Limpeza sob o seu controle:** entidades apagadas do Home Assistant ficam separadas, para você esquecer.
 - **Importa o seu YAML**, inclusive filtros e globs, sem mexer na Lambda.
 - **Diz o que está errado:** autorização faltando, dispositivos recusados e nomes repetidos. O que depende de você também aparece nos **Reparos** do Home Assistant.
+- **Mostra onde a conexão falha:** pedidos da Alexa, autorização e avisos para a Alexa, cada um com o que fazer.
 
 Funciona bem no celular também:
 
@@ -67,6 +68,23 @@ Sem o HACS, copie `custom_components/ha2alexa` para `/config/custom_components/`
   <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-repairs.pt-BR.png" width="270" alt="Aviso nos Reparos com um dispositivo recusado pela Alexa">
 </p>
 
+## Está conectado?
+
+A aba **Conexão** acompanha o caminho nos dois sentidos e diz o que fazer quando uma parte falha:
+
+- **Alexa → Home Assistant:** quando chegou o último pedido.
+- **Autorização da Alexa:** se ela chegou. Uma Lambda que não a repassa aparece aqui.
+- **Home Assistant → Alexa:** se todas as mudanças chegaram, e qual endereço pode estar bloqueado.
+
+Abaixo ficam os últimos 50 comandos, com o motivo quando nada aconteceu, como um dispositivo que estava indisponível ou não está mais exposto. O sinal de certo quer dizer que o Home Assistant aceitou o comando, não que a luz acendeu.
+
+<p>
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-connection.pt-BR.png" width="270" alt="Aba Conexão com um endereço bloqueado e os últimos comandos">
+  <img src="https://raw.githubusercontent.com/rascalhia/ha-2-alexa/main/images/phone-no-authorization.pt-BR.png" width="270" alt="Aba Conexão avisando que a autorização nunca chegou">
+</p>
+
+**Privacidade:** os comandos revelam quando há gente em casa e o que fazem. Eles ficam só na memória, somem ao reiniciar o Home Assistant e não entram no arquivo de diagnóstico. Só administradores podem vê-los.
+
 ## Migração do YAML
 
 Se o seu YAML tem uma seção `alexa: smart_home:`, a integração oferece a importação.
@@ -102,6 +120,8 @@ Antes, você precisa da sua própria skill Smart Home e da Lambda: o [guia de cr
 A integração reutiliza classes internas do `alexa` do Home Assistant, que podem mudar entre versões. Testada na 2026.10.4 e na 2026.12.3.
 
 ## Problemas comuns
+
+Comece pela aba **Conexão**: ela diz qual parte está falhando.
 
 - **"A Alexa ainda não autorizou os avisos automáticos"** (`INVALID_ACCESS_TOKEN_EXCEPTION`): desative e ative a skill no app da Alexa e toque em **Reenviar tudo**. Se voltar, a sua Lambda provavelmente não repassa o `AcceptGrant`: veja o [guia](docs/setup.pt-BR.md#se-algo-falhar).
 - **"Error calling LWA to get auth token"** no log: em geral, client ID ou secret errado. Copie os dois de novo, corrija em **Reconfigurar** e ative a skill outra vez. Já "Timeout calling LWA" é problema de rede.

@@ -8,6 +8,7 @@ from pathlib import Path
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import (
     config_validation as cv,
@@ -96,6 +97,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: HA2AlexaConfigEntry) -> 
         module_url=f"{STATIC_URL}/{PANEL_FILE}?v={stamp}",
         require_admin=True,
         config_panel_domain=DOMAIN,
+    )
+
+    @callback
+    def _stopping(_: Event) -> None:
+        alexa_config.activity.async_save()
+
+    entry.async_on_unload(
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _stopping)
     )
 
     @callback

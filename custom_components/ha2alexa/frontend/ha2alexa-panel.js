@@ -8,6 +8,37 @@ const TEXT = {
     relink: "A Alexa ainda não autorizou os avisos automáticos. No app da Alexa, desative e ative a skill, entrando com o login do Home Assistant. Depois toque em Reenviar tudo. Isso pode esvaziar grupos e rotinas. Se o aviso continuar, a sua Lambda pode não estar repassando a autorização: veja o guia da Lambda no repositório do HA2Alexa.",
     stopped: "A Alexa parou de aceitar os avisos. Toque em Reenviar tudo. Se falhar, veja o que fazer em Configurações → Reparos.",
     pending: (n) => `${n} ${n === 1 ? "mudança ainda não chegou" : "mudanças ainda não chegaram"} à Alexa. A integração vai tentar de novo sozinha.`,
+    connection: "Conexão", guide: "Ver o guia", commands: "Últimos comandos",
+    commandsNote: "Só na memória: some ao reiniciar o Home Assistant.",
+    noCommands: "Nenhum comando desde que o Home Assistant iniciou. Peça algo à Alexa.",
+    c_incoming: "Alexa → Home Assistant", c_authorization: "Autorização da Alexa", c_outgoing: "Home Assistant → Alexa",
+    c_standby: "Em espera: o YAML ainda responde à Alexa.",
+    incoming: {
+      ok: "Os pedidos da Alexa estão chegando.",
+      quiet: "Nada chega há mais de um dia. Peça algo à Alexa para conferir.",
+      never: "Nenhum pedido chegou ainda. Se a Alexa não responde, o problema está antes daqui: na skill, na Lambda ou no acesso externo ao Home Assistant.",
+    },
+    authorization: {
+      ok: "Recebida e aceita.",
+      no_credentials: "Opcional. Sem client ID e secret a voz funciona, mas a Alexa não é avisada das mudanças. Preencha em Reconfigurar, no menu da integração.",
+      stopped: "A Alexa parou de aceitar os avisos. Toque em Reenviar tudo. Se falhar, veja Configurações → Reparos.",
+      exchange_failed: "O código da Alexa chegou, mas a troca dele pela autorização falhou. Confira o client ID e o secret em Reconfigurar e se api.amazon.com está liberado. Depois desative e ative a skill.",
+      not_received: "Os pedidos chegam, mas a autorização nunca chegou. Desative e ative a skill no app da Alexa, o que pode esvaziar grupos e rotinas. Se continuar assim, a sua Lambda pode não estar repassando o AcceptGrant.",
+      never: "Chega quando a skill é ativada no app da Alexa.",
+    },
+    outgoing: {
+      ok: "Todas as mudanças chegaram.", idle: "Nenhuma mudança foi enviada ainda.",
+      no_credentials: "Desligado. Depois de mudar algo, diga “Alexa, descobrir dispositivos”.",
+      waiting: "Esperando a autorização da Alexa.",
+      pending: (n) => `${n} ${n === 1 ? "mudança esperando" : "mudanças esperando"}. Nova tentativa automática.`,
+      unreachable: (n) => `${n} ${n === 1 ? "mudança esperando" : "mudanças esperando"}: a Alexa não pôde ser alcançada. Confira se api.amazonalexa.com está liberado no firewall e no bloqueador de DNS.`,
+      no_token: (n) => `${n} ${n === 1 ? "mudança esperando" : "mudanças esperando"}: a autorização não pôde ser renovada. Confira se api.amazon.com está liberado no firewall e no bloqueador de DNS.`,
+    },
+    results: {
+      not_exposed: "Não está mais exposto", missing: "Não existe no Home Assistant",
+      unavailable: "Estava indisponível, então nada aconteceu", grant_failed: "A troca do código falhou", error: "Erro",
+    },
+    sent: (n) => `${n} ${n === 1 ? "dispositivo" : "dispositivos"}`, noAnswer: "Não foi possível ler a conexão agora.",
     save: "Salvar", discard: "Descartar", saving: "Salvando…", changes: (n) => `${n} ${n === 1 ? "alteração" : "alterações"}`,
     leaving: (n) => `${n} ${n === 1 ? "sairá" : "sairão"} da Alexa, inclusive de grupos e rotinas`,
     missing: "Indisponível no Home Assistant agora", refusedRow: "A Alexa recusou este dispositivo. Detalhes no log.", duplicate: "Nome repetido: a Alexa pode se confundir",
@@ -36,6 +67,37 @@ const TEXT = {
     relink: "Alexa has not authorized automatic updates yet. In the Alexa app, disable and enable the skill, signing in to Home Assistant. Then tap Resend all. This can empty groups and routines. If this notice stays, your Lambda may not be forwarding the authorization: see the Lambda guide in the HA2Alexa repository.",
     stopped: "Alexa stopped accepting updates. Tap Resend all. If it fails, see what to do in Settings → Repairs.",
     pending: (n) => `${n} ${n === 1 ? "change has" : "changes have"} not reached Alexa yet. It will be tried again automatically.`,
+    connection: "Connection", guide: "See the guide", commands: "Last commands",
+    commandsNote: "In memory only: gone when Home Assistant restarts.",
+    noCommands: "No commands since Home Assistant started. Ask Alexa for something.",
+    c_incoming: "Alexa → Home Assistant", c_authorization: "Alexa's authorization", c_outgoing: "Home Assistant → Alexa",
+    c_standby: "On standby: YAML still answers Alexa.",
+    incoming: {
+      ok: "Requests from Alexa are arriving.",
+      quiet: "Nothing has arrived for over a day. Ask Alexa for something to check.",
+      never: "No request has arrived yet. If Alexa does not respond, the problem is before this point: the skill, the Lambda or the external access to Home Assistant.",
+    },
+    authorization: {
+      ok: "Received and accepted.",
+      no_credentials: "Optional. Without a client ID and secret voice works, but Alexa is not told about changes. Fill them in under Reconfigure, in the integration's menu.",
+      stopped: "Alexa stopped accepting updates. Tap Resend all. If it fails, see Settings → Repairs.",
+      exchange_failed: "Alexa's code arrived, but exchanging it for the authorization failed. Check the client ID and secret under Reconfigure, and that api.amazon.com is allowed. Then disable and enable the skill.",
+      not_received: "Requests arrive, but the authorization never did. Disable and enable the skill in the Alexa app, which can empty groups and routines. If this stays, your Lambda may not be forwarding AcceptGrant.",
+      never: "Arrives when the skill is enabled in the Alexa app.",
+    },
+    outgoing: {
+      ok: "Every change has arrived.", idle: "No change has been sent yet.",
+      no_credentials: "Off. After changing something, say “Alexa, discover devices”.",
+      waiting: "Waiting for Alexa's authorization.",
+      pending: (n) => `${n} ${n === 1 ? "change" : "changes"} waiting. It will be tried again automatically.`,
+      unreachable: (n) => `${n} ${n === 1 ? "change" : "changes"} waiting: Alexa could not be reached. Check that api.amazonalexa.com is allowed in the firewall and DNS blocker.`,
+      no_token: (n) => `${n} ${n === 1 ? "change" : "changes"} waiting: the authorization could not be renewed. Check that api.amazon.com is allowed in the firewall and DNS blocker.`,
+    },
+    results: {
+      not_exposed: "No longer exposed", missing: "Does not exist in Home Assistant",
+      unavailable: "Was unavailable, so nothing happened", grant_failed: "Exchanging the code failed", error: "Error",
+    },
+    sent: (n) => `${n} ${n === 1 ? "device" : "devices"}`, noAnswer: "The connection could not be read right now.",
     save: "Save", discard: "Discard", saving: "Saving…", changes: (n) => `${n} ${n === 1 ? "change" : "changes"}`,
     leaving: (n) => `${n} will leave Alexa, including groups and routines`,
     missing: "Not available in Home Assistant right now", refusedRow: "Alexa refused this device. Details in the log.", duplicate: "Repeated name: Alexa may get confused",
@@ -89,6 +151,21 @@ const DOMAINS = {
 };
 const COMMON = Object.keys(DOMAINS).slice(0, 11);
 const domainOf = (e) => e.entity_id.split(".")[0];
+/* Alexa's actions in Portuguese. Other languages show the name, split into words. */
+const ACTIONS_PT = {
+  TurnOn: "Ligar", TurnOff: "Desligar", SetBrightness: "Mudar o brilho", AdjustBrightness: "Ajustar o brilho",
+  SetColor: "Mudar a cor", SetColorTemperature: "Mudar o tom da luz", IncreaseColorTemperature: "Luz mais fria",
+  DecreaseColorTemperature: "Luz mais quente", SetTargetTemperature: "Mudar a temperatura",
+  AdjustTargetTemperature: "Ajustar a temperatura", SetThermostatMode: "Mudar o modo", Lock: "Trancar", Unlock: "Destrancar",
+  Activate: "Ativar", Deactivate: "Desativar", SetPercentage: "Mudar a porcentagem", AdjustPercentage: "Ajustar a porcentagem",
+  SetRangeValue: "Mudar o nível", AdjustRangeValue: "Ajustar o nível", SetMode: "Mudar o modo", AdjustMode: "Ajustar o modo",
+  SetVolume: "Mudar o volume", AdjustVolume: "Ajustar o volume", SetMute: "Mudo", Play: "Reproduzir", Pause: "Pausar",
+  Stop: "Parar", Next: "Próxima", Previous: "Anterior", SelectInput: "Trocar a entrada", ChangeChannel: "Trocar o canal",
+  Arm: "Armar", Disarm: "Desarmar", Discover: "Descobrir dispositivos", AcceptGrant: "Autorizar os avisos",
+};
+const GUIDE = "https://github.com/rascalhia/ha-2-alexa/blob/main/docs/";
+const GOOD = ["ok"];
+const NEUTRAL = ["idle", "no_credentials", "waiting"];
 const PAGE = 100;
 const STATUS_INTERVAL = 10000;
 const plain = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -135,6 +212,13 @@ option{background:var(--card-background-color);color:var(--primary-text-color)}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
 .sw:checked{background:var(--primary-color)} .sw:checked::after{left:21px}
 .empty{padding:32px 16px;text-align:center;color:var(--secondary-text-color)}
+.conn{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:4px 10px;padding:12px;align-items:start;line-height:1.4}
+.conn+.conn{border-top:1px solid var(--b)} .conn svg{width:22px;height:22px;fill:var(--secondary-text-color)}
+.conn .good{fill:var(--success-color,#43a047)} .conn .bad{fill:var(--warning-color,#ffa600)}
+.conn div{overflow-wrap:anywhere} .conn small{display:block;color:var(--secondary-text-color);font-size:13px;margin-top:2px}
+.conn time{color:var(--secondary-text-color);font-size:12px;white-space:nowrap;padding-top:2px}
+.conn a{color:var(--primary-color)}
+.sub{margin:20px 4px 8px} .sub h2{font-size:16px;font-weight:500;margin:0} .sub small{color:var(--secondary-text-color)}
 .more{display:block;margin:12px auto;color:var(--primary-color)}
 .bar{position:fixed;z-index:3;bottom:16px;left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 24px));
   background:var(--card-background-color);border:1px solid var(--b);border-radius:12px;padding:10px 12px;
@@ -182,7 +266,7 @@ class HA2AlexaPanel extends HTMLElement {
     this.$domain.setAttribute("aria-label", t.domains);
     this.$tabs = {};
     const tabs = el("div", { className: "tabs" });
-    for (const key of ["exposed", "all", "gone"]) {
+    for (const key of ["exposed", "all", "connection", "gone"]) {
       this.$tabs[key] = el("button", { onclick: () => this._filter({ _tab: key }) });
       this.$tabs[key].setAttribute("role", "tab");
       tabs.append(this.$tabs[key]);
@@ -190,6 +274,8 @@ class HA2AlexaPanel extends HTMLElement {
     this.$bulk = el("button", { className: "bulk", onclick: () => this._bulk() });
     tabs.append(this.$bulk);
     this.$list = el("div", { className: "list" });
+    this.$conn = el("div", { hidden: true });
+    this.$tools = el("div", { className: "tools" }, this.$search, this.$domain);
     this.$more = el("button", { className: "more", onclick: () => { this._limit += PAGE; this._render(); } });
     this.$msg = el("div", { className: "msg" });
     this.$msg.setAttribute("role", "status");
@@ -202,7 +288,7 @@ class HA2AlexaPanel extends HTMLElement {
         icon("M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z", t.menu, () =>
           this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))),
         el("h1", { textContent: t.title }), this.$resend),
-      el("main", {}, this.$note, el("div", { className: "tools" }, this.$search, this.$domain), tabs, this.$list, this.$more),
+      el("main", {}, this.$note, this.$tools, tabs, this.$list, this.$more, this.$conn),
       this.$bar,
     );
     this._load();
@@ -217,11 +303,13 @@ class HA2AlexaPanel extends HTMLElement {
   disconnectedCallback() {
     document.removeEventListener("visibilitychange", this._onVisible);
     clearTimeout(this._poll);
+    clearTimeout(this._connPoll);
   }
 
   /* Phones keep the page alive for days: refresh on return, but never over an edit. */
   _resume() {
     if (!this._loaded || this._busy) return;
+    if (this._tab === "connection") this._loadConnection();
     const typing = this.shadowRoot.activeElement?.matches("input[type=text], select");
     if (this._draft.size || typing) this._checkStatus();
     else this._load(true);
@@ -251,7 +339,8 @@ class HA2AlexaPanel extends HTMLElement {
   _showStatus({ standby, can_sync, needs_relink, updates_stopped, pending, refused }) {
     const t = this.t;
     const text = standby ? t.standby : needs_relink ? t.relink : updates_stopped ? t.stopped : !can_sync ? t.nosync : pending ? t.pending(pending) : "";
-    this.$note.hidden = !text;
+    this._noteText = text;
+    this.$note.hidden = !text || this._tab === "connection"; // which says it better
     if (this.$note.textContent !== text) this.$note.textContent = text;
     this.$resend.hidden = standby || !can_sync;
     this._refused = refused;
@@ -304,9 +393,83 @@ class HA2AlexaPanel extends HTMLElement {
   }
 
   _filter(change) {
+    const entering = change._tab === "connection" && this._tab !== "connection";
     Object.assign(this, change);
     this._limit = PAGE;
     this._render();
+    if (entering) {
+      this.$conn.replaceChildren();
+      this._loadConnection();
+    }
+  }
+
+  async _loadConnection() {
+    clearTimeout(this._connPoll);
+    if (this._tab !== "connection" || document.hidden) return;
+    let info;
+    try {
+      info = await this._hass.callWS({ type: "ha2alexa/connection" });
+    } catch {
+      info = null; // reconnecting: keep what is shown and try again
+    }
+    if (this._tab !== "connection" || !this.isConnected) return;
+    if (info) this._renderConnection(info);
+    else if (!this.$conn.childElementCount) this.$conn.append(el("div", { className: "empty", textContent: this.t.noAnswer }));
+    clearTimeout(this._connPoll);
+    this._connPoll = setTimeout(() => this._loadConnection(), STATUS_INTERVAL);
+  }
+
+  _renderConnection(info) {
+    const t = this.t;
+    const checks = ["incoming", "authorization", "outgoing"].map((part) => {
+      const { state, at, pending } = info[part];
+      const text = info.standby ? t.c_standby : t[part][state];
+      const kind = info.standby || NEUTRAL.includes(state) || (part === "authorization" && state === "never") ? "" : GOOD.includes(state) ? "good" : "bad";
+      const detail = el("small", { textContent: typeof text === "function" ? text(pending) : text });
+      const node = el("div", {}, t["c_" + part], detail);
+      if (!info.standby && ["incoming.never", "authorization.not_received", "authorization.exchange_failed"].includes(`${part}.${state}`)) {
+        detail.append(" ", el("a", { href: GUIDE + (this._pt ? "setup.pt-BR.md" : "setup.md"), target: "_blank", rel: "noreferrer", textContent: t.guide }));
+      }
+      return this._connRow(kind, node, at && this._ago(at), at);
+    });
+    const commands = info.commands.map((c) => {
+      const action = (this._pt && ACTIONS_PT[c.action]) || (c.action || "?").replace(/(?<=[a-z])(?=[A-Z])/g, " ");
+      const extra = c.result !== "ok" ? t.results[c.result] + (c.detail ? `: ${c.detail}` : "") : c.count != null ? t.sent(c.count) : "";
+      const node = el("div", {}, c.name || action, el("small", { textContent: [c.name && action, extra].filter(Boolean).join(" · ") }));
+      return this._connRow(c.result === "ok" ? "good" : "bad", node, this._clock(c.at), c.at);
+    });
+    this.$conn.replaceChildren(
+      el("div", { className: "list" }, ...checks),
+      el("div", { className: "sub" }, el("h2", { textContent: t.commands }), el("small", { textContent: t.commandsNote })),
+      el("div", { className: "list" }, ...(commands.length ? commands : [el("div", { className: "empty", textContent: t.noCommands })])),
+    );
+  }
+
+  _connRow(kind, node, when, at) {
+    const paths = {
+      good: "M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z",
+      bad: "M1 21h22L12 2zm12-3h-2v-2h2zm0-4h-2v-4h2z",
+      "": "M5 11h14v2H5z",
+    };
+    const mark = el("span");
+    mark.innerHTML = `<svg viewBox="0 0 24 24" class="${kind}" aria-hidden="true"><path d="${paths[kind]}"/></svg>`;
+    const time = at ? el("time", { dateTime: at, title: new Date(at).toLocaleString(this._hass.language), textContent: when }) : null;
+    return el("div", { className: "conn" }, mark, node, time);
+  }
+
+  _ago(at) {
+    const seconds = (new Date(at) - Date.now()) / 1000;
+    const format = new Intl.RelativeTimeFormat(this._hass.language, { numeric: "auto", style: "short" });
+    for (const [unit, size] of [["day", 86400], ["hour", 3600], ["minute", 60]]) {
+      if (-seconds >= size) return format.format(Math.round(seconds / size), unit);
+    }
+    return format.format(0, "second");
+  }
+
+  _clock(at) {
+    const date = new Date(at);
+    const today = date.toDateString() === new Date().toDateString();
+    return date.toLocaleString(this._hass.language, today ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" });
   }
 
   _inTab(e) {
@@ -347,16 +510,20 @@ class HA2AlexaPanel extends HTMLElement {
   _render() {
     if (!this._data) return;
     const t = this.t;
+    const connection = this._tab === "connection";
+    this.$conn.hidden = !connection;
+    this.$tools.hidden = this.$list.hidden = connection;
+    this.$note.hidden = !this._noteText || connection;
     this._renderDomains();
-    const shown = this._shown();
+    const shown = connection ? [] : this._shown();
     const exposed = this._data.entities.filter((e) => this._value(e).expose).length;
     const gone = this._data.entities.filter((e) => e.gone).length;
     this.$tabs.gone.hidden = !gone;
     for (const [key, tab] of Object.entries(this.$tabs)) {
-      tab.textContent = key === "exposed" ? `${t.exposed} (${exposed})` : key === "gone" ? `${t.gone} (${gone})` : t.all;
+      tab.textContent = key === "exposed" ? `${t.exposed} (${exposed})` : key === "gone" ? `${t.gone} (${gone})` : t[key];
       tab.setAttribute("aria-selected", key === this._tab);
     }
-    const pending = this._pending().length;
+    const pending = connection ? 0 : this._pending().length;
     const forget = this._tab === "gone";
     this.$bulk.hidden = !pending || !(forget || (this._tab === "all" && (this._query || this._domain)));
     this.$bulk.textContent = forget ? t.forgetShown(pending) : t.exposeShown(pending);
