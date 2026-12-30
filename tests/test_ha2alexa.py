@@ -115,6 +115,31 @@ async def test_import_matches_core_exactly(hass, hass_client):
     assert {e["endpointId"]: e for e in r["event"]["payload"]["endpoints"]} == core
     assert set(core) == {"switch#luz_sacada", "switch#luz_sala", "input_boolean#away_mode"}
     assert core["switch#luz_sacada"]["displayCategories"] == ["LIGHT"]
+    # Kept as text whatever core uses, so the panel can edit it
+    assert type(entry.options["entities"]["switch.luz_sacada"]["category"]) is str
+
+
+async def test_chosen_type_reaches_alexa_as_a_list(hass, hass_ws_client, hass_client, hass_storage, aioclient_mock):
+    """Core changed how it keeps types in 2027.1. Alexa must not notice."""
+    authorized(hass_storage)
+    aioclient_mock.post(EVENTS, status=202)
+    hass.states.async_set("binary_sensor.porta", "off", {"friendly_name": "Porta"})
+    entry = entry_with({
+        "switch.luz_sala": {"expose": True, "category": "LIGHT"},
+        "switch.luz_sacada": {"expose": True, "category": "LIGHT, SWITCH"},  # from an old YAML
+        "binary_sensor.porta": {"expose": True, "category": "MOTION_SENSOR"}})
+    await start(hass, entry)
+    found = await discover(await hass_client())
+    assert {k: v["displayCategories"] for k, v in found.items()} == {
+        "switch#luz_sala": ["LIGHT"], "switch#luz_sacada": ["LIGHT"], "binary_sensor#porta": ["MOTION_SENSOR"]}
+    # Core picks what a binary sensor can do from the chosen type
+    assert "Alexa.MotionSensor" in {c["interface"] for c in found["binary_sensor#porta"]["capabilities"]}
+
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "ha2alexa/update", "changes": {"switch.bomba": {"expose": True, "category": "SMARTPLUG"}}})
+    assert (await ws.receive_json())["result"]["sync"] == "ok"
+    sent = [e for c in aioclient_mock.mock_calls for e in c[2]["event"]["payload"].get("endpoints", [])]
+    assert [(e["endpointId"], e["displayCategories"]) for e in sent] == [("switch#bomba", ["SMARTPLUG"])]
 
 
 async def test_standby_while_yaml_present(hass, hass_ws_client, aioclient_mock):
@@ -791,7 +816,7 @@ async def test_commands_say_why_nothing_happened(hass, hass_ws_client, hass_clie
     await start(hass, entry_with({
         "switch.luz_sala": {"expose": True, "name": "Luz da sala"}, "switch.bomba": {"expose": True},
         "switch.sumiu": {"expose": True}, "climate.ar": {"expose": True}}, creds=False))
-    hass.states.async_set("climate.ar", "cool", {"min_temp": 16, "max_temp": 30, "temperature": 20, "hvac_modes": ["cool"], "supported_features": 1})
+    hass.states.async_set("climate.ar", "cool", {"min_temp": 16, "max_temp": 30, "temperature": 20, "temperature_unit": "°C", "hvac_modes": ["cool"], "supported_features": 1})
     ws, client = await hass_ws_client(hass), await hass_client()
     for entity in ("luz_sala", "bomba", "sumiu", "luz_sacada"):
         await client.post(URL, json=directive("Alexa.PowerController", "TurnOn", f"switch#{entity}"))
