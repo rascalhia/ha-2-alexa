@@ -6,8 +6,8 @@ from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
-from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.test_util.aiohttp import AiohttpClientMockResponse
 
 from custom_components.ha2alexa import DATA_VIEW_REGISTERED, DATA_YAML_ACTIVE
 from custom_components.ha2alexa.diagnostics import async_get_config_entry_diagnostics

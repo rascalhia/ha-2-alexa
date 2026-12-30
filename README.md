@@ -140,7 +140,7 @@ Still stuck? [Open an issue](https://github.com/rascalhia/ha-2-alexa/issues) wit
 
 ## Tests
 
-`tests/setup.sh && pytest` (Python 3.14)
+`tests/setup.sh && pytest` (Python 3.14). To test another Home Assistant, use `tests/setup.sh beta`, `dev` or a version, such as `2026.12.4`. All of them run every day on GitHub.
 
 ## License
 

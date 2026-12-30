@@ -140,7 +140,7 @@ Ainda com problema? [Abra uma issue](https://github.com/rascalhia/ha-2-alexa/iss
 
 ## Testes
 
-`tests/setup.sh && pytest` (Python 3.14)
+`tests/setup.sh && pytest` (Python 3.14). Para testar outro Home Assistant, use `tests/setup.sh beta`, `dev` ou uma versão, como `2026.12.4`. Todos rodam todos os dias no GitHub.
 
 ## Licença
 
