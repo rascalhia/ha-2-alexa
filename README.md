@@ -64,6 +64,8 @@ Without HACS, copy `custom_components/ha2alexa` to `/config/custom_components/`.
 
 **An entity was deleted from Home Assistant.** It goes to the **Not found** tab. **Forget** removes it from the list and from Alexa when you save, and can be undone until then.
 
+If you use [Spook](https://spook.boo), it warns in Repairs that the integration uses entities that are gone. Forget them in the panel, save, and the warning goes away by itself.
+
 **Alexa refuses a device or stops accepting updates.** A notice in **Settings → Repairs** says which device or what to do, so you do not have to open the panel to find out.
 
 <p>
