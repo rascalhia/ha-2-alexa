@@ -9,6 +9,7 @@ from http import HTTPStatus
 import logging
 from typing import Any
 
+from homeassistant.components.alexa import ALEXA_ENTITY_SCHEMA
 from homeassistant.components.alexa.const import (
     CONF_DISPLAY_CATEGORIES,
     CONF_ENDPOINT,
@@ -74,6 +75,19 @@ SYNC_REFUSED = "refused"
 INVALID_TOKEN = "INVALID_ACCESS_TOKEN_EXCEPTION"
 INVALID_REQUEST = "INVALID_REQUEST_EXCEPTION"
 
+# Core keeps the type of a device as text up to 2026.12 and as a list from 2027.1
+# on. Its own schema tells which one the running version expects.
+CATEGORIES_ARE_LISTS = isinstance(
+    ALEXA_ENTITY_SCHEMA({CONF_DISPLAY_CATEGORIES: "LIGHT"})[CONF_DISPLAY_CATEGORIES],
+    list,
+)
+
+
+def _main_category(value: str | list[str]) -> str:
+    """Return the first type as text, which is how the settings keep it."""
+    categories = value.split(",") if isinstance(value, str) else value
+    return str(categories[0]).strip()
+
 
 class ManagedAlexaConfig(AlexaConfig):
     """Core Alexa config with exposure, names and types read from the config entry."""
@@ -116,7 +130,10 @@ class ManagedAlexaConfig(AlexaConfig):
             if name := settings.get(CONF_NAME):
                 conf[CONF_NAME] = name
             if category := settings.get(CONF_CATEGORY):
-                conf[CONF_DISPLAY_CATEGORIES] = category
+                category = _main_category(category)
+                conf[CONF_DISPLAY_CATEGORIES] = (
+                    [category] if CATEGORIES_ARE_LISTS else category
+                )
             if description := settings.get(CONF_DESCRIPTION):
                 conf[CONF_DESCRIPTION] = description
             self._entity_config[entity_id] = conf
@@ -540,7 +557,7 @@ def async_entities_from_yaml(
         if name := conf.get(CONF_NAME):
             settings[CONF_NAME] = name
         if category := conf.get(CONF_DISPLAY_CATEGORIES):
-            settings[CONF_CATEGORY] = category
+            settings[CONF_CATEGORY] = _main_category(category)
         if description := conf.get(CONF_DESCRIPTION):
             settings[CONF_DESCRIPTION] = description
         entities[entity_id] = settings
