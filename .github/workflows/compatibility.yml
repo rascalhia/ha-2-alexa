@@ -1,6 +1,7 @@
 name: Compatibility
 # Looks ahead: the integration reuses internal classes of Home Assistant's alexa
 # integration, so changes there are caught before they reach a stable release.
+# The minimum, stable and beta versions are in validate.yml.
 # Not required to merge, because a failure can come from Home Assistant alone.
 on:
   schedule:
@@ -22,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         # 2026.12.4 is the last release that keeps device types as text
-        version: ["2026.12.4", stable, beta, dev]
+        version: ["2026.12.4", dev]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v5

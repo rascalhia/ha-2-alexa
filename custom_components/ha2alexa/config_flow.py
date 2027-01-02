@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant.components.alexa.const import (
     CONF_ENDPOINT,
     CONF_LOCALE,
@@ -23,6 +21,7 @@ from homeassistant.helpers.selector import (
     TextSelectorConfig,
     TextSelectorType,
 )
+import voluptuous as vol
 
 from .const import (
     CLIENT_ID_PREFIX,
@@ -97,7 +96,9 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
             # Keep the devices and only ask for the credentials again
             self._entities = entities
             return self._form(
-                "manual", {k: v for k, v in self._yaml.items() if "client" not in k}, errors
+                "manual",
+                {k: v for k, v in self._yaml.items() if "client" not in k},
+                errors,
             )
         return self.async_create_entry(
             title="Alexa",

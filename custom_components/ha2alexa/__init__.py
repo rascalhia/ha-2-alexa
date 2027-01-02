@@ -20,7 +20,14 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from . import websocket
-from .const import CONF_ENTITIES, CONF_NEW_SINCE, DOMAIN, ISSUE_YAML, PANEL_URL_PATH, STATIC_URL
+from .const import (
+    CONF_ENTITIES,
+    CONF_NEW_SINCE,
+    DOMAIN,
+    ISSUE_YAML,
+    PANEL_URL_PATH,
+    STATIC_URL,
+)
 from .exposure import ManagedAlexaConfig
 from .http import ManagedSmartHomeView
 

@@ -1,5 +1,6 @@
-import custom_components  # noqa: F401 - pin the repo copy before HA looks for it
 import pytest
+
+import custom_components  # noqa: F401 - pin the repo copy before HA looks for it
 
 
 @pytest.fixture(autouse=True)
