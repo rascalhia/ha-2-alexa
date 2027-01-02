@@ -96,7 +96,9 @@ class HA2AlexaConfigFlow(ConfigFlow, domain=DOMAIN):
             # Keep the devices and only ask for the credentials again
             self._entities = entities
             return self._form(
-                "manual", {k: v for k, v in self._yaml.items() if "client" not in k}, errors
+                "manual",
+                {k: v for k, v in self._yaml.items() if "client" not in k},
+                errors,
             )
         return self.async_create_entry(
             title="Alexa",

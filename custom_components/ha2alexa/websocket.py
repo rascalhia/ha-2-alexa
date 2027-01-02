@@ -154,9 +154,7 @@ def ws_list(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
 
     def _row(entity_id: str) -> dict[str, Any]:
         reg = entity_reg.async_get(entity_id)
-        device = (
-            device_reg.async_get(reg.device_id) if reg and reg.device_id else None
-        )
+        device = device_reg.async_get(reg.device_id) if reg and reg.device_id else None
         area_id = (reg.area_id if reg else None) or (device.area_id if device else None)
         auxiliary = bool(reg and (reg.entity_category or reg.hidden_by))
         area = area_reg.async_get_area(area_id) if area_id else None

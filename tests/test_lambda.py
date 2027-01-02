@@ -12,12 +12,33 @@ SOURCE = Path(__file__).parent.parent / "lambda" / "lambda_function.py"
 
 
 def header(namespace, name):
-    return {"namespace": namespace, "name": name, "payloadVersion": "3", "messageId": "m"}
+    return {
+        "namespace": namespace,
+        "name": name,
+        "payloadVersion": "3",
+        "messageId": "m",
+    }
 
 
-GRANT = {"directive": {"header": header("Alexa.Authorization", "AcceptGrant"), "payload": {"grant": {"code": "c"}, "grantee": {"token": "G"}}}}
-DISCOVER = {"directive": {"header": header("Alexa.Discovery", "Discover"), "payload": {"scope": {"token": "D"}}}}
-TURN_ON = {"directive": {"header": header("Alexa.PowerController", "TurnOn"), "endpoint": {"endpointId": "x", "scope": {"token": "P"}}, "payload": {}}}
+GRANT = {
+    "directive": {
+        "header": header("Alexa.Authorization", "AcceptGrant"),
+        "payload": {"grant": {"code": "c"}, "grantee": {"token": "G"}},
+    }
+}
+DISCOVER = {
+    "directive": {
+        "header": header("Alexa.Discovery", "Discover"),
+        "payload": {"scope": {"token": "D"}},
+    }
+}
+TURN_ON = {
+    "directive": {
+        "header": header("Alexa.PowerController", "TurnOn"),
+        "endpoint": {"endpointId": "x", "scope": {"token": "P"}},
+        "payload": {},
+    }
+}
 
 
 @pytest.fixture
@@ -33,7 +54,13 @@ def load(monkeypatch):
         sent = []
 
         def urlopen(request, timeout):
-            sent.append((request.full_url, request.get_header("Authorization"), json.loads(request.data)))
+            sent.append(
+                (
+                    request.full_url,
+                    request.get_header("Authorization"),
+                    json.loads(request.data),
+                )
+            )
             if answer:
                 raise answer
             return io.BytesIO(b'{"event": 1}')
@@ -44,11 +71,15 @@ def load(monkeypatch):
     return _load
 
 
-@pytest.mark.parametrize(("event", "token"), [(GRANT, "G"), (DISCOVER, "D"), (TURN_ON, "P")])
+@pytest.mark.parametrize(
+    ("event", "token"), [(GRANT, "G"), (DISCOVER, "D"), (TURN_ON, "P")]
+)
 def test_forwards_everything_with_the_linked_user(load, event, token):
     handler, sent = load()
     assert handler(event, None) == {"event": 1}
-    assert sent == [("https://ha.example.com/api/alexa/smart_home", f"Bearer {token}", event)]
+    assert sent == [
+        ("https://ha.example.com/api/alexa/smart_home", f"Bearer {token}", event)
+    ]
 
 
 def test_fixed_token_is_optional(load):
@@ -60,7 +91,11 @@ def test_fixed_token_is_optional(load):
 @pytest.mark.parametrize(
     ("answer", "event", "kind"),
     [
-        (urllib.error.HTTPError("u", 401, "", {}, None), TURN_ON, "INVALID_AUTHORIZATION_CREDENTIAL"),
+        (
+            urllib.error.HTTPError("u", 401, "", {}, None),
+            TURN_ON,
+            "INVALID_AUTHORIZATION_CREDENTIAL",
+        ),
         (urllib.error.HTTPError("u", 500, "", {}, None), TURN_ON, "INTERNAL_ERROR"),
         (urllib.error.URLError("down"), TURN_ON, "BRIDGE_UNREACHABLE"),
         (urllib.error.URLError("down"), GRANT, "ACCEPT_GRANT_FAILED"),
