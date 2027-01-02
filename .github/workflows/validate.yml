@@ -1,28 +1,18 @@
 name: Validate
+
 on:
   push:
+    branches: [main]
   pull_request:
   schedule:
-    # Weekly, to catch Home Assistant changes to the internal alexa classes without a commit
+    # Weekly, to catch Home Assistant and HACS rule changes without a commit
     - cron: "17 9 * * 1"
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  hacs:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: hacs/action@main
-        with: { category: integration }
-  hassfest:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: home-assistant/actions/hassfest@master
-  tests:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.14" }
-      - run: tests/setup.sh && pytest
+  # hassfest, HACS, ruff and the tests on the minimum, stable and beta Home Assistant
+  validate:
+    uses: rascalhia/ha-base/.github/workflows/validate.yml@old-test-package
