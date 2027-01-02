@@ -5,7 +5,6 @@ from __future__ import annotations
 from http import HTTPStatus
 
 from aiohttp import web
-
 from homeassistant.components.alexa.smart_home import (
     SMART_HOME_HTTP_ENDPOINT,
     async_handle_message,

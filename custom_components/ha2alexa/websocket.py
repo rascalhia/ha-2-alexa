@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import voluptuous as vol
-
 from homeassistant.components import websocket_api
 from homeassistant.components.alexa.entities import (
     AlexaEntity,
@@ -21,6 +19,7 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 from homeassistant.util import dt as dt_util
+import voluptuous as vol
 
 from .const import (
     CONF_CATEGORY,

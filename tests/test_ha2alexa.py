@@ -1,22 +1,26 @@
 """Tests against real Home Assistant, with Amazon's servers mocked."""
 
 import asyncio
-import json
 from datetime import timedelta
+import json
 from unittest.mock import patch
 
+from homeassistant.components import alexa
+from homeassistant.const import EntityCategory
+from homeassistant.core import CoreState
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMockResponse
 
 from custom_components.ha2alexa import DATA_VIEW_REGISTERED, DATA_YAML_ACTIVE
 from custom_components.ha2alexa.diagnostics import async_get_config_entry_diagnostics
-from homeassistant.components import alexa
-from homeassistant.const import EntityCategory
-from homeassistant.core import CoreState
-from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
-from homeassistant.setup import async_setup_component
-from homeassistant.util import dt as dt_util
 
 URL = "/api/alexa/smart_home"
 EVENTS = "https://api.amazonalexa.com/v3/events"
@@ -865,7 +869,8 @@ async def test_commands_never_leave_the_memory(hass, hass_ws_client, hass_client
 async def test_silence_and_few_writes(hass, hass_ws_client, hass_client, freezer):
     entry = entry_with({"switch.luz_sala": {"expose": True}}, creds=False)
     await start(hass, entry)
-    ws, client = await hass_ws_client(hass), await hass_client()
+    await hass_ws_client(hass)
+    client = await hass_client()
     config = entry.runtime_data
     report = directive("Alexa", "ReportState", "switch#luz_sala")
     await client.post(URL, json=report)
@@ -883,7 +888,10 @@ async def test_silence_and_few_writes(hass, hass_ws_client, hass_client, freezer
 
 async def test_new_entities(hass, hass_ws_client, freezer):
     registry, devices = er.async_get(hass), dr.async_get(hass)
-    add = lambda domain, key, **kw: registry.async_get_or_create(domain, "t", key, suggested_object_id=key, **kw)
+
+    def add(domain, key, **kw):
+        return registry.async_get_or_create(domain, "t", key, suggested_object_id=key, **kw)
+
     add("switch", "before")
     freezer.tick(60)
     entry = entry_with({}, creds=False)
